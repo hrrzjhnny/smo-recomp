@@ -606,6 +606,12 @@ NvnTexture *nvn_texture_resolve(NvnTexture *t) {
             if (tex_set[i].t && tex_set[i].state == 1 && tex_same_storage(tex_set[i].t, t)) c = tex_set[i].t;
         t->succ = c;
         r = c;
+        static int nlog_same;
+        if (!c && nlog_same < 20)  // (investigation: live textures on the same storage, any shape)
+            for (uint32_t i = 0; i < tex_cap; i++)
+                if (tex_set[i].t && tex_set[i].state == 1 && tex_set[i].t->addr == t->addr && nlog_same++ < 20)
+                    LOG("[nvn]   live on %llx: %p %ux%u fmt %#x target %u\n", (unsigned long long)t->addr, (void *)tex_set[i].t,
+                        tex_set[i].t->width, tex_set[i].t->height, tex_set[i].t->format, tex_set[i].t->target);
         static int nlog;
         if (nlog++ < 20) LOG("[nvn] a recorded list names destroyed texture %p (%ux%u fmt %#x at %llx): %s %p\n", (void *)t,
                              t->width, t->height, t->format, (unsigned long long)t->addr, c ? "now" : "no live one on its storage", (void *)c);
@@ -630,12 +636,35 @@ static void pool_entries_forget(NvnTexture *t);
 // finalize still sample it through its slots, as they did when they were translated at submit; lists queued after
 // it see the slots empty, as without the render thread. (The NvnTexture stays allocated until then, so no other
 // texture can take its address while a slot still names it.)
-void nvn_texture_destroy(NvnTexture *t) {
+static void nvn_texture_destroy_now(NvnTexture *t) {
     pool_entries_forget(t);
     backend_texture_destroyed(t);
     tex_set_drop(t);
     t->backend = NULL;
     grave_put(t);  // (not freed yet: nvn_texture_resolve)
+}
+// (experiment, off) LARECOMP_TEX_DESTROY_DELAY=<frames>: a finalized texture lives on that many frames first. Never
+// destroying them lost the device on Odyssey's title screen (textures on pools freed meanwhile); 4 / 120 frames didn't
+// bring its image back: the lists it replays name targets finalized long before.
+// On the Switch nvnTextureFinalize changes nothing the GPU sees - the storage and the texture pool's descriptors stay -
+// and Super Mario Odyssey records a render target, finalizes it, and submits the list after: its title screen drew
+// into a target already gone and presented a pool slot already emptied (black). Still state 2 meanwhile: such a
+// pointer resolves to itself (nvn_texture_resolve / nvn_texture_exists). Runs where destroys run: the render thread
+// in queue order, or under the exec lock.
+#define DESTROY_PEND 4096
+static struct { NvnTexture *t; uint64_t frame; } destroy_pend[DESTROY_PEND];
+static uint32_t destroy_head, destroy_tail;
+void nvn_texture_destroy(NvnTexture *t) {
+    static long delay = -1;
+    if (delay < 0) { const char *e = getenv("LARECOMP_TEX_DESTROY_DELAY"); delay = e ? atol(e) : 0; if (delay < 0) delay = 0; }
+    if (!delay) { nvn_texture_destroy_now(t); return; }
+    extern uint64_t renderer_exec_frame(void);
+    uint64_t now = renderer_exec_frame();
+    if (destroy_tail - destroy_head == DESTROY_PEND) nvn_texture_destroy_now(destroy_pend[destroy_head++ % DESTROY_PEND].t);  // (full)
+    destroy_pend[destroy_tail % DESTROY_PEND].t = t;
+    destroy_pend[destroy_tail++ % DESTROY_PEND].frame = now;
+    while (destroy_head != destroy_tail && destroy_pend[destroy_head % DESTROY_PEND].frame + (uint64_t)delay <= now)
+        nvn_texture_destroy_now(destroy_pend[destroy_head++ % DESTROY_PEND].t);
 }
 NVN(nvnTextureFinalize) {
     NvnTexture *t = HOST(NvnTexture, A(0));

@@ -11967,6 +11967,7 @@ static int sw_list_draws_at(uint64_t handle, const CmdRec **stop) {
     uint64_t p = handle;
     for (int guard = 0; guard < 100000; guard++) {
         const CmdRec *r = (const CmdRec *)(uintptr_t)p;
+        if (!r) return -1;  // (a JUMP to 0 / a null handle: Super Mario Odyssey - exec_list skips such a list)
         // (as exec_list: the records' first read misses the caches. Only their headers are read here, ~100 bytes
         // apart: further ahead than exec_list, which spends longer on each)
         __builtin_prefetch((const char *)r + 1024);

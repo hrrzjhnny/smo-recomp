@@ -446,6 +446,7 @@ static void prescan(uint64_t handle, Fences *f, int depth) {
     if (prescan_table(handle, f, depth)) return;
     uint64_t p = handle;
     for (int guard = 0; guard < 10000000; guard++) {
+        if (!p) return;  // (a null handle / a JUMP to 0: Super Mario Odyssey after its opening - exec.c exec_list skips it too)
         const CmdRec *r = (const CmdRec *)(uintptr_t)p;
         switch (r->op) {
         case CMD_END: return;
