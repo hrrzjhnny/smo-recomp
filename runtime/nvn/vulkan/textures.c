@@ -1205,6 +1205,9 @@ TexBackend *vk_tex(NvnTexture *t, bool for_render) {
     TexBackend *b = tex_backend(t);
     if (b->pending_rgba) upload_pending(b);
     if (for_render) {
+        if (!b->gpu_owned && getenv("LARECOMP_LOG_GPU_OWN"))  // (debug) a texture the GPU writes from here on
+            LOG("[tex] gpu owned: %ux%u fmt %#x at %llx (frame %llu)\n", t->width, t->height, t->format,
+                (unsigned long long)t->addr, (unsigned long long)vk_frame_counter());
         b->gpu_owned = true;
         b->is_movie = false;
         b->movie_boxed = false;
@@ -1250,6 +1253,10 @@ void backend_prefetch_texture(NvnTexture *t) {
 // A GPU write (render target, copy destination): the contents are at the current render scale from here on.
 void renderer_mark_gpu_owned(NvnTexture *t) {
     TexBackend *b = tex_backend(t);
+    if (!b->gpu_owned && getenv("LARECOMP_LOG_GPU_OWN"))  // (debug) a texture the GPU writes from here on
+        { extern char __ImageBase; LOG("[tex] gpu owned (pass/copy, from +%llx): %ux%u fmt %#x at %llx (frame %llu, uploaded %d)\n", (unsigned long long)((char *)__builtin_return_address(0) - &__ImageBase),
+            t->width, t->height, t->format,
+            (unsigned long long)t->addr, (unsigned long long)vk_frame_counter(), (int)b->uploaded); }
     b->gpu_owned = true;
     b->is_movie = false;
     b->movie_boxed = false;

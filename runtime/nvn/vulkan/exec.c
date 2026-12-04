@@ -9122,8 +9122,9 @@ static void debug_draw(Prog *pr, CmdRec *r, bool indexed) {
             static int ndump;
             char path[64];
             snprintf(path, sizeof path, "build/tex_r8_%02d.png", ndump++);
-            LOG("[draw]   tex%d guest %llx: %llu of %llu bytes nonzero -> %s\n", i, (unsigned long long)t->addr,
-                (unsigned long long)nz, (unsigned long long)n, path);
+            LOG("[draw]   tex%d guest %llx: %llu of %llu bytes nonzero -> %s (gpu owned %d, flags %#x)\n", i,
+                (unsigned long long)t->addr, (unsigned long long)nz, (unsigned long long)n, path,
+                (int)renderer_is_gpu_owned(t), (unsigned)t->flags);
             if (b) renderer_save_texture_tex((TexBackend *)b, path);
         }
         // (LARECOMP_DEBUG_TEX: the first 64 sampled textures of 256+ pixels and the first 32 sampled render targets, once each)
