@@ -12004,6 +12004,7 @@ static int sw_list_draws_at(uint64_t handle, const CmdRec **stop) {
         case CMD_SET_LINE_WIDTH: case CMD_SET_POINT_SIZE: case CMD_SET_SAMPLE_MASK: case CMD_SET_DEPTH_CLAMP:
         case CMD_SET_RASTERIZER_DISCARD:
         case CMD_REPORT_COUNTER:  // (its CPU part in the walk, its GPU timestamp in the worker's secondary: exec_list)
+        case CMD_REPORT_VALUE:
             break;
         case CMD_SET_RENDER_TARGETS: {  // (the pass's own targets set again: nothing changes)
             RtState t;
@@ -12175,7 +12176,7 @@ static bool sw_async_op_ok(const CmdRec *r) {
         return sw_async_ops_ok();
     case CMD_CLEAR_TEXTURE: case CMD_DISPATCH: case CMD_COPY_BUFFER_TO_BUFFER: case CMD_COPY_BUFFER_TO_TEXTURE:
     case CMD_COPY_TEXTURE_TO_BUFFER: case CMD_COPY_TEXTURE_TO_TEXTURE: case CMD_DOWNSAMPLE: case CMD_UPDATE_UNIFORM_BUFFER:
-    case CMD_FENCE_SYNC: case CMD_REPORT_COUNTER: case CMD_MULTI_DRAW_ARRAYS_INDIRECT_COUNT:
+    case CMD_FENCE_SYNC: case CMD_REPORT_COUNTER: case CMD_REPORT_VALUE: case CMD_MULTI_DRAW_ARRAYS_INDIRECT_COUNT:
     case CMD_MULTI_DRAW_ELEMENTS_INDIRECT_COUNT: case CMD_BEGIN_XFB: case CMD_END_XFB: case CMD_BIND_XFB_BUFFER:
     case CMD_BIND_XFB_BUFFERS: case CMD_DRAW_XFB:
         return false;
@@ -12400,7 +12401,7 @@ static bool sw_walk_op_ok(const CmdRec *r) {
     case CMD_SET_VIEWPORTS: case CMD_SET_SCISSORS: case CMD_SET_DEPTH_RANGES: case CMD_SET_BLEND_COLOR: case CMD_SET_STENCIL:
     case CMD_SET_PRIMITIVE_RESTART: case CMD_SET_ALPHA_REF: case CMD_SET_DEPTH_BOUNDS: case CMD_SET_POLYGON_OFFSET:
     case CMD_SET_LINE_WIDTH: case CMD_SET_POINT_SIZE: case CMD_SET_SAMPLE_MASK: case CMD_SET_DEPTH_CLAMP:
-    case CMD_SET_RASTERIZER_DISCARD: case CMD_REPORT_COUNTER:
+    case CMD_SET_RASTERIZER_DISCARD: case CMD_REPORT_COUNTER: case CMD_REPORT_VALUE:
         return true;
     case CMD_SET_RENDER_TARGETS: {
         RtState t;
@@ -12561,7 +12562,7 @@ static void walk_list(uint64_t handle, int depth) {
             if (sw_walk_risky()) { sw_cut_r = r; sw_cut_li = sw_walk_li; sw_cut_risky = true; return; }  // (the run ends before it)
             sw_walk_draw(r);
             break;
-        case CMD_REPORT_COUNTER: {  // (its CPU part and query slot: exec_list's, for this record alone)
+        case CMD_REPORT_COUNTER: case CMD_REPORT_VALUE: {  // (its CPU part and query slot: exec_list's, for this record alone)
             const CmdRec *stop0 = sw_stop;
             sw_stop = (const CmdRec *)((const uint8_t *)r + r->size);
             exec_list((uint64_t)(uintptr_t)r, depth);
@@ -13217,6 +13218,14 @@ static void exec_list(uint64_t handle, int depth) {
                 }
                 pthread_mutex_unlock(&cq_lock);
             }
+            break;
+        }
+        case CMD_REPORT_VALUE: {  // (cmdbuf.c: the value at the address, as the list's work so far is done - in order)
+            if (sw_cb || sw_reexec) break;  // (the walk did it)
+            uint32_t *out = (uint32_t *)(uintptr_t)r->x[1];
+            static int nlog;
+            if (nlog++ < 4) LOG("[nvn] ReportValue %#x -> %llx\n", (uint32_t)r->x[0], (unsigned long long)r->x[1]);
+            if (out) __atomic_store_n(out, (uint32_t)r->x[0], __ATOMIC_RELEASE);
             break;
         }
         case CMD_COPY_TEXTURE_TO_TEXTURE: { const TexRefRec *t = x; copy_texture(&t[0], &t[1], r->x[6]); break; }

@@ -543,7 +543,9 @@ PLAIN(nvnCommandBufferBarrier, CMD_BARRIER)
 PLAIN(nvnCommandBufferSignalEvent, CMD_SIGNAL_EVENT)
 PLAIN(nvnCommandBufferWaitEvent, CMD_WAIT_EVENT)
 PLAIN(nvnCommandBufferReportCounter, CMD_REPORT_COUNTER)
-NVN(nvnCommandBufferReportValue) { (void)c; static int seen_; if (!seen_++ && ENV("LARECOMP_LOG_NOOP")) LOG("[nvn] no-op called: nvnCommandBufferReportValue\n"); }
+// ReportValue(cmd, value, address): the 32-bit value written there when the GPU gets that far (exec.c, in list order).
+// It was a no-op; Super Mario Odyssey reads such markers back on the CPU.
+PLAIN(nvnCommandBufferReportValue, CMD_REPORT_VALUE)
 NVN(nvnCommandBufferResetCounter) { (void)c; static int seen_; if (!seen_++ && ENV("LARECOMP_LOG_NOOP")) LOG("[nvn] no-op called: nvnCommandBufferResetCounter\n"); }
 static void call_rec(Cpu *c) {
     NvnCmdBuf *cb = cb_of(A(0));
