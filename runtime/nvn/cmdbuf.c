@@ -289,6 +289,7 @@ typedef struct {
     uint64_t depth;
     NvnTextureView dview;
     uint8_t has_dview;
+    uint64_t gtex[8], gdepth;  // (the game's NVNtexture objects: exec.c rt_from_rec looks them up again if ours is gone)
 } RtRec;
 NVN(nvnCommandBufferSetRenderTargets) {
     Snap s = snap(c);
@@ -298,6 +299,7 @@ NVN(nvnCommandBufferSetRenderTargets) {
     const uint64_t *colors = (const uint64_t *)(uintptr_t)s.x[2], *views = (const uint64_t *)(uintptr_t)s.x[3];
     for (int i = 0; i < n; i++) {
         rt.tex[i] = colors && colors[i] ? (uint64_t)(uintptr_t)HOST(NvnTexture, colors[i]) : 0;
+        rt.gtex[i] = colors ? colors[i] : 0;
         if (views && views[i]) {
             rt.has_view[i] = 1;
             memcpy(&rt.views[i], (void *)(uintptr_t)views[i], sizeof(NvnTextureView));
@@ -305,6 +307,7 @@ NVN(nvnCommandBufferSetRenderTargets) {
         }
     }
     rt.depth = s.x[4] ? (uint64_t)(uintptr_t)HOST(NvnTexture, s.x[4]) : 0;
+    rt.gdepth = s.x[4];
     if (s.x[5]) {
         rt.has_dview = 1;
         memcpy(&rt.dview, (void *)(uintptr_t)s.x[5], sizeof(NvnTextureView));

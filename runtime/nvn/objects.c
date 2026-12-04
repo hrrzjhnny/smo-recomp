@@ -592,6 +592,39 @@ static bool tex_same_storage(const NvnTexture *a, const NvnTexture *b) {
     return a->addr == b->addr && a->width == b->width && a->height == b->height && a->format == b->format &&
            a->target == b->target && a->depth == b->depth && a->samples == b->samples;
 }
+// A destroyed texture the game names again through its own NVNtexture object (state 3 -> 1 again). Super Mario
+// Odyssey finalizes its render targets' objects and later copies a saved copy of them back (the object holds our old
+// pointer again) - on the Switch finalizing changed nothing the GPU sees, so that works there. Taken out of the
+// graveyard (not freed), its backend made again when next used (textures.c tex_backend). LARECOMP_TEX_REVIVE=0: off.
+static int revive_on(void) {
+    static int on = -1;
+    if (on < 0) on = !getenv("LARECOMP_TEX_REVIVE") || atoi(getenv("LARECOMP_TEX_REVIVE"));
+    return on;
+}
+static void revive_locked(NvnTexture *t, uint32_t h) {  // (callers hold tex_lock; t is state 3 at slot h)
+    for (uint32_t i = 0; i < GRAVE_MAX; i++) if (grave[i] == t) grave[i] = NULL;
+    tex_set[h].state = 1;
+    tex_n++;
+    t->succ = NULL;
+}
+NvnTexture *nvn_texture_revive(NvnTexture *t) {
+    int on = revive_on();
+    if (!t) return NULL;
+    pthread_mutex_lock(&tex_lock);
+    int s = 0;
+    uint32_t h = 0;
+    if (tex_cap) { h = tex_slot(t); if (tex_set[h].t == t) s = tex_set[h].state; }
+    NvnTexture *r = s == 1 || s == 2 ? t : NULL;
+    if (s == 3 && on) {
+        revive_locked(t, h);
+        r = t;
+        static int nlog;
+        if (nlog++ < 20) LOG("[nvn] texture %p (%ux%u fmt %#x at %llx) named again through its object after it was finalized: revived\n",
+                             (void *)t, t->width, t->height, t->format, (unsigned long long)t->addr);
+    }
+    pthread_mutex_unlock(&tex_lock);
+    return r;
+}
 NvnTexture *nvn_texture_resolve(NvnTexture *t) {
     if (!t) return NULL;
     pthread_mutex_lock(&tex_lock);
@@ -606,6 +639,13 @@ NvnTexture *nvn_texture_resolve(NvnTexture *t) {
             if (tex_set[i].t && tex_set[i].state == 1 && tex_same_storage(tex_set[i].t, t)) c = tex_set[i].t;
         t->succ = c;
         r = c;
+        // Nothing live on its storage: the destroyed texture itself made live again (revive_locked). Odyssey sets its
+        // targets through NVNtexture objects on the stack, finalized before the list runs: on the Switch only the
+        // storage matters. One per storage and shape - later ones with the same find this one above.
+        if (!c && revive_on()) {
+            uint32_t h = tex_slot(t);
+            if (tex_set[h].t == t && tex_set[h].state == 3) { revive_locked(t, h); r = t; }
+        }
         static int nlog_same;
         if (!c && nlog_same < 20)  // (investigation: live textures on the same storage, any shape)
             for (uint32_t i = 0; i < tex_cap; i++)
@@ -614,7 +654,7 @@ NvnTexture *nvn_texture_resolve(NvnTexture *t) {
                         tex_set[i].t->width, tex_set[i].t->height, tex_set[i].t->format, tex_set[i].t->target);
         static int nlog;
         if (nlog++ < 20) LOG("[nvn] a recorded list names destroyed texture %p (%ux%u fmt %#x at %llx): %s %p\n", (void *)t,
-                             t->width, t->height, t->format, (unsigned long long)t->addr, c ? "now" : "no live one on its storage", (void *)c);
+                             t->width, t->height, t->format, (unsigned long long)t->addr, c ? "now" : r ? "nothing live on its storage, revived" : "no live one on its storage", (void *)c);
     }
     pthread_mutex_unlock(&tex_lock);
     return r;
@@ -624,6 +664,7 @@ uint32_t nvn_textures_count(void) { return tex_n; }
 NVN(nvnTextureInitialize) {
     NvnTexture *t = texture_from_builder(A(1));
     tex_set_put(t, 1);
+    t->guest_obj = A(0);
     if (t->flags & 2)
         LOG("[nvn] video texture %p: %ux%u fmt %#x flags %#x target %u addr %llx stride %llu\n", t, t->width, t->height,
             t->format, t->flags, t->target, t->addr, t->stride);
@@ -671,6 +712,18 @@ NVN(nvnTextureFinalize) {
     if (t && tex_set_get(t) != 1) {  // (finalized already, or never ours: its memory may be gone - not touched)
         static int nlog;
         if (nlog++ < 20) LOG("[nvn] texture %p finalized again (or not one of ours): ignored\n", (void *)t);
+        t = NULL;
+    }
+    // A copy of the game's NVNtexture finalized, the object that initialized it still holding the texture: on the
+    // Switch that changes nothing, the original keeps working. Super Mario Odyssey copies its render targets' objects
+    // and finalizes the copies (its title screen then drew into, and presented, destroyed textures: black). Only the
+    // copy is cleared here. LARECOMP_TEX_COPY_FINALIZE=1: destroyed as before.
+    static int copy_destroys = -1;
+    if (copy_destroys < 0) copy_destroys = getenv("LARECOMP_TEX_COPY_FINALIZE") && atoi(getenv("LARECOMP_TEX_COPY_FINALIZE"));
+    if (t && !copy_destroys && t->guest_obj && t->guest_obj != A(0) && HOST(NvnTexture, t->guest_obj) == t) {
+        static int nlog;
+        if (nlog++ < 10) LOG("[nvn] texture %p (%ux%u fmt %#x) finalized through a copy at %llx: kept, its object %llx still holds it\n",
+                             (void *)t, t->width, t->height, t->format, (unsigned long long)A(0), (unsigned long long)t->guest_obj);
         t = NULL;
     }
     if (t) {
@@ -889,6 +942,7 @@ static void pool_reg_apply(const PoolReg *r) {  // (g_pool_lock held)
     e->tex = r->tex;
     if (e->tex) e->tex->pool_refs++;
     e->dead_format = 0;
+    e->dead_tex = NULL;
     e->has_view = r->has_view;
     if (r->has_view) e->view = r->view;
 }
@@ -912,7 +966,7 @@ static void register_texture(Cpu *c) {
     NvnDescPool *d = HOST(NvnDescPool, A(0));
     int id = (int)A(1);
     if (id < 0 || id >= d->count) return;
-    PoolReg r = {.d = d, .id = id, .tex = HOST(NvnTexture, A(2)), .has_view = A(3) != 0};
+    PoolReg r = {.d = d, .id = id, .tex = nvn_texture_revive(HOST(NvnTexture, A(2))), .has_view = A(3) != 0};  // (revive: Odyssey)
     if (r.has_view) memcpy(&r.view, AP(3), sizeof r.view);
     if (r.has_view) nvn_texture_note_view(r.tex, &r.view);
     {   // (investigation: Scarlet / Violet's lighting reads the scene's stencil) the first registrations of each kind
@@ -968,6 +1022,22 @@ static void register_texture(Cpu *c) {
 // Entries held its NvnTexture pointer, so the next texture allocated at the same address (another format) got the
 // old entry's view: a BC4 / BC5 / BC1 texture viewed as RGBA8 or the reverse, a Metal assertion that stopped the
 // game (about 1 in 6 long dungeon runs). Those entries are emptied (sampled as nothing, like an unregistered slot).
+// A draw samples a slot whose texture was finalized: on the Switch the slot's descriptor still worked, and Super Mario
+// Odyssey's title screen presents its image through such a slot (black here). The texture, if it still lives or can be
+// revived (nvn_texture_resolve), is put back. LARECOMP_TEX_REVIVE=0: the slot stays empty.
+void nvn_pool_entry_heal(NvnTexEntry *e) {
+    if (!e || e->tex || !e->dead_tex) return;
+    NvnTexture *n = nvn_texture_resolve(e->dead_tex);
+    pthread_mutex_lock(&g_pool_lock);
+    if (n && !e->tex && e->dead_tex) {
+        e->tex = n;
+        n->pool_refs++;
+        e->dead_format = 0;
+        e->dead_tex = NULL;
+        atomic_fetch_add(&g_pool_gen, 1);
+    }
+    pthread_mutex_unlock(&g_pool_lock);
+}
 static void pool_entries_forget(NvnTexture *t) {
     pthread_mutex_lock(&g_pool_lock);
     if (!t->pool_refs) { pthread_mutex_unlock(&g_pool_lock); return; }
@@ -981,6 +1051,7 @@ static void pool_entries_forget(NvnTexture *t) {
                 ents[i].tex = NULL;
                 ents[i].has_view = false;
                 ents[i].dead_format = t->format + 1;
+                ents[i].dead_tex = t;
                 t->pool_refs--;
                 n++;
                 atomic_fetch_add(&g_pool_gen, 1);

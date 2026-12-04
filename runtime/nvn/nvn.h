@@ -34,9 +34,11 @@ typedef struct NvnTexture {
     uint32_t pool_refs;  // texture pool entries that name it (cleared when it is finalized: runtime/nvn/objects.c)
     bool format_views;   // named through a view in a format the backend can only give with a flag (Metal: PixelFormatView)
     char label[64];
+    uint64_t guest_obj;  // (the game's NVNtexture that initialized it: objects.c nvnTextureFinalize, a copy finalized)
     struct NvnTexture *succ;  // (destroyed: the live texture on its storage last found - objects.c nvn_texture_resolve)
 } NvnTexture;
-NvnTexture *nvn_texture_resolve(NvnTexture *t);  // a recorded texture pointer -> the live texture (NULL: none)
+NvnTexture *nvn_texture_resolve(NvnTexture *t);
+NvnTexture *nvn_texture_revive(NvnTexture *t);   // a destroyed texture the game names again through its object -> live again  // a recorded texture pointer -> the live texture (NULL: none)
 
 // Also kept inside the guest's NVNsamplerBuilder (at +8, runtime/nvn/objects.c), which is 64 bytes: Pokémon Legends
 // Z-A builds one on the stack right below its frame record. The enums fit a byte.
@@ -79,7 +81,9 @@ typedef struct {
     NvnTextureView view;
     bool has_view;
     uint32_t dead_format;  // the texture registered here was finalized (NVN format + 1; 0 = no): tex is NULL
+    NvnTexture *dead_tex;  // (that texture, kept for objects.c nvn_pool_entry_heal; compared / resolved, never read here)
 } NvnTexEntry;
+void nvn_pool_entry_heal(NvnTexEntry *e);  // a slot emptied by a finalize: its texture again if it lives / revives
 
 // A draw named a texture pool slot whose texture was finalized (runtime/nvn/objects.c): logged, a few times
 void nvn_dead_slot_sampled(const NvnTexEntry *e, uint32_t slot);

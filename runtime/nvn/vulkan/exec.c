@@ -6666,6 +6666,7 @@ static void texture_info(int stage, ShaderInfo *si, int i, VkDescriptorImageInfo
     NvnTexEntry *ent = NULL;  // (shadow slots: what the view came from)
     if (h && st.tpool && tic < (uint32_t)st.tpool->count) {
         NvnTexEntry *e = ent = &((NvnTexEntry *)st.tpool->entries)[tic];
+        if (!e->tex && e->dead_tex) nvn_pool_entry_heal(e);  // (finalized under the slot: objects.c)
         if (e->tex) {
             // Per-frame memo: ~2400 lookups per overworld frame recomputed the view (format / range math, cache
             // probe). The first lookup of a frame still runs vk_view (upload check); a view that may have been
@@ -11883,17 +11884,32 @@ void renderer_save_texture_tex(TexBackend *b, const char *path) {
 }
 
 static void exec_list(uint64_t handle, int depth);
+// A recorded render target: ours if it still lives (nvn_texture_resolve), else what the game's NVNtexture object
+// holds now - Super Mario Odyssey initializes its targets' objects again in place and replays lists recorded before.
+static NvnTexture *rt_tex(uint64_t host, uint64_t guest) {
+    NvnTexture *t = nvn_texture_resolve((NvnTexture *)(uintptr_t)host);
+    if (!t && host && guest) {
+        extern bool nvn_texture_exists(NvnTexture *t);
+        NvnTexture *n = HOST(NvnTexture, guest);
+        static int nlog;
+        if (nlog++ < 20) LOG("[vk] render target %p gone: its object %llx holds %p now%s\n", (void *)(uintptr_t)host,
+                             (unsigned long long)guest, (void *)n, n && nvn_texture_exists(n) ? "" : " (not a live texture)");
+        if (n && nvn_texture_exists(n)) t = n;
+        else if (n == (NvnTexture *)(uintptr_t)host) t = nvn_texture_revive(n);  // (the object holds it again: objects.c)
+    }
+    return t;
+}
 static void rt_from_rec(const CmdRec *r, RtState *o) {  // (CMD_SET_RENDER_TARGETS)
     const struct { uint64_t tex[8]; NvnTextureView views[8]; uint8_t has_view[8]; uint64_t depth;
-                   NvnTextureView dview; uint8_t has_dview; } *rt = (const void *)r->extra;
+                   NvnTextureView dview; uint8_t has_dview; uint64_t gtex[8], gdepth; } *rt = (const void *)r->extra;
     memset(o, 0, sizeof *o);
     o->ncolor = (int)r->x[0] > 8 ? 8 : (int)r->x[0];
     for (int i = 0; i < o->ncolor; i++) {
-        o->color[i] = nvn_texture_resolve((NvnTexture *)(uintptr_t)rt->tex[i]);
+        o->color[i] = rt_tex(rt->tex[i], rt->gtex[i]);
         o->cview[i] = rt->views[i];
         o->has_cview[i] = rt->has_view[i];
     }
-    o->depth = nvn_texture_resolve((NvnTexture *)(uintptr_t)rt->depth);
+    o->depth = rt_tex(rt->depth, rt->gdepth);
     o->dview = rt->dview;
     o->has_dview = rt->has_dview;
 }
