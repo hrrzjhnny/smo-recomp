@@ -17,7 +17,7 @@ static uint64_t next_debug_id = 1;
 // NVNdeviceInfo -> value
 static uint32_t device_integer(uint32_t which) {
     static const uint32_t v[] = {
-        [0] = 53, [1] = 207,           // API version
+        [0] = 53, [1] = 311,           // API version (Super Mario Odyssey 1.3.0 needs 53.311+; was 207)
         [2] = 14, [3] = 65536, [4] = 256, [5] = 8, [6] = 16, [7] = 4, [8] = 16, [9] = 32,
         [10] = 16, [11] = 4, [12] = 4, [13] = 4, [14] = 16, [15] = 32, [16] = 32,
         [17] = 256, [18] = 256,        // reserved texture / sampler descriptors
@@ -314,7 +314,45 @@ NVN(nvnMemoryPoolFlushMappedRange) {
     backend_pool_written(p->storage + A(1), A(2));
 }
 NVN(nvnMemoryPoolInvalidateMappedRange) { (void)c; static int seen_; if (!seen_++ && ENV("LARECOMP_LOG_NOOP")) LOG("[nvn] no-op called: nvnMemoryPoolInvalidateMappedRange\n"); }
-NVN(nvnMemoryPoolMapVirtual) { RET(1); }
+// nvnMemoryPoolMapVirtual(virtual pool, count, NVNmappingRequest[count]): a VIRTUAL pool (flags 0x200) has no
+// storage of its own: physical pools' pages are mapped into it, and textures / buffers there use the virtual pool's
+// offsets. Here a guest address is a GPU address (one flat space, no page tables), so only a virtual pool that is
+// one contiguous run of one physical pool can be served: its storage becomes that run's start, and its offsets then
+// land on the physical memory. Super Mario Odyssey 1.3.0 maps its 100 MB render-target pool (flags 0x2a1) that way,
+// whole, in one request: before this, storage stayed 0 and its textures' addresses were bare offsets (a crash in
+// tex_hash_full reading 0x7d0400). Anything else (sparse or scattered mappings) is logged and left unmapped.
+// NVNmappingRequest (0x28 bytes): physical pool*, physical offset, virtual offset, size, storage class.
+NVN(nvnMemoryPoolMapVirtual) {
+    NvnPool *v = HOST(NvnPool, A(0));
+    uint64_t n = A(1), reqs = A(2);
+    uint64_t base = 0;
+    bool ok = n > 0;
+    for (uint64_t i = 0; i < n && ok; i++) {
+        const uint64_t *r = (const uint64_t *)(uintptr_t)(reqs + i * 0x28);
+        NvnPool *p = r[0] ? HOST(NvnPool, r[0]) : NULL;
+        if (!p || !p->storage) { ok = false; break; }  // (unmapping, or a pool that isn't ours)
+        uint64_t b = p->storage + r[1] - r[2];  // where the virtual pool's offset 0 would be for this request
+        if (i == 0) base = b;
+        else if (b != base) ok = false;
+    }
+    static int nlog;
+    if (ok && (!v->storage || v->storage == base)) {
+        v->storage = base;
+        if (nlog++ < 20)
+            LOG("[pool] virtual pool (%llu KB, flags %#x) mapped contiguously at %llx (%llu request(s))\n",
+                (unsigned long long)(v->size >> 10), v->flags, (unsigned long long)base, (unsigned long long)n);
+    } else if (nlog++ < 20) {
+        LOG("[pool] virtual pool (%llu KB, flags %#x): mapping not supported (%llu request(s), storage %llx, base %llx)\n",
+            (unsigned long long)(v->size >> 10), v->flags, (unsigned long long)n, (unsigned long long)v->storage,
+            (unsigned long long)base);
+        for (uint64_t i = 0; i < n && i < 4; i++) {
+            const uint64_t *r = (const uint64_t *)(uintptr_t)(reqs + i * 0x28);
+            LOG("[pool]   req %llu: phys pool %llx off %llx -> virt off %llx size %llx\n", (unsigned long long)i,
+                (unsigned long long)r[0], (unsigned long long)r[1], (unsigned long long)r[2], (unsigned long long)r[3]);
+        }
+    }
+    RET(1);
+}
 
 // ================================================================== buffers
 // Builder: device@0 pool@8 offset@0x10 size@0x18. Buffer: address@0 pool@8 offset@0x10 size@0x18 id@0x20
@@ -471,6 +509,11 @@ static NvnTexture *texture_from_builder(uint64_t b) {
     t->pool = pool ? HOST(NvnPool, pool) : NULL;
     t->pool_offset = G(uint64_t, b, 0x40);
     t->addr = t->pool ? t->pool->storage + t->pool_offset : 0;
+    if (t->pool && !t->pool->storage) {  // (a virtual pool not mapped yet: nvnMemoryPoolMapVirtual)
+        static int nlog;
+        if (nlog++ < 10) LOG("[pool] texture %ux%u fmt %#x in a pool with no storage yet (offset %llx)\n", t->width,
+                             t->height, t->format, (unsigned long long)t->pool_offset);
+    }
     builder_layout(b, &t->layout);
     t->debug_id = next_debug_id++;
     return t;

@@ -604,6 +604,7 @@ HOOKS, PATCHES = {}, {}
 from za_patches import ZA_BUILDS, za_patches
 from pla_patches import PLA_BUILDS, pla_patches
 from sv_patches import SV_BUILDS, sv_patches
+from smo_patches import SMO_BUILDS, smo_patches
 
 import json as _json
 import os as _os
@@ -661,6 +662,12 @@ def main():
         if args.name == 'main':
             PATCHES.update(sv_patches(main_build))
             print(f'{args.name}: Pokémon Scarlet & Violet {SV_BUILDS[main_build]} (build {main_build}): '
+                  f'{len(PATCHES)} game patch(es)')
+    elif main_build in SMO_BUILDS:  # Super Mario Odyssey: none of Link's Awakening's patches
+        RANDO_CODE.clear()
+        if args.name == 'main':
+            PATCHES.update(smo_patches(main_build))
+            print(f'{args.name}: Super Mario Odyssey {SMO_BUILDS[main_build]} (build {main_build}): '
                   f'{len(PATCHES)} game patch(es)')
     elif args.name == 'main':
         import game_addresses

@@ -1493,6 +1493,8 @@ static int hang_watch(void *arg) {
 #ifdef _WIN32
         plat_dump_threads();
 #endif
+        extern void kernel_dump_threads(const char *prefix);
+        kernel_dump_threads("[hang]");  // (the guest threads' waits and stacks too)
         return 0;
     }
     if (limit == 0) return 0;

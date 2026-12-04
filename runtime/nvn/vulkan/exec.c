@@ -12768,6 +12768,7 @@ static uint64_t sw_try(const uint64_t *h, uint64_t i, uint64_t n, int depth, uin
             if (pf && li + 1 < n) __builtin_prefetch((const void *)(uintptr_t)h[li + 1]);
             for (int g = 0; g < 100000 && draws < SW_MIN_DRAWS; g++) {
                 const CmdRec *r = (const CmdRec *)(uintptr_t)q;
+                if (!r) break;  // (a null command handle in a CALL: Super Mario Odyssey's title scene has some - an empty list)
                 if (pf) { __builtin_prefetch((const uint8_t *)r + 256); __builtin_prefetch((const uint8_t *)r + 512); }
                 if (r->op == CMD_END) break;
                 if (r->op == CMD_JUMP) { q = r->x[0]; continue; }
@@ -12824,6 +12825,11 @@ static void exec_list(uint64_t handle, int depth) {
     bool sw_no = false;  // (sw_tail said no in this list: not again until its targets change - a scan of the rest each draw)
     for (int guard = 0; guard < 10000000; guard++) {
         CmdRec *r = (CmdRec *)(uintptr_t)p;
+        if (!r) {  // (a null list, or a JUMP to nothing: seen in Super Mario Odyssey's title scene - nothing to run)
+            static int nlog;
+            if (nlog++ < 10) LOG("[exec] null command list (%s, depth %d): skipped\n", guard ? "a JUMP to 0" : "handle 0", depth);
+            return;
+        }
         if ((sw_walking || sw_cb || sw_reexec) && r == sw_stop) return;  // (a shadow workers' run ends here)
         if (sw_walking && !sw_walk_op_ok(r)) { sw_cut_r = r; sw_cut_li = sw_walk_li; return; }  // (the run ends before it)
         if (sw_ainflight && !sw_walking && !sw_cb && !sw_async_op_ok(r)) sw_async_sync();

@@ -1020,7 +1020,24 @@ SERVICE("audren:u", audren_u) {
         ipc_return_object(resp, service_new("IAudioRenderer", audio_renderer, r));
         break;
     }
-    case 1: OUT(uint64_t, 0) = 0x1000000; resp_size(resp, 8); break;  // GetWorkBufferSize: 16 MB
+    case 1: {  // GetWorkBufferSize(params): sized from the parameters, as on hardware (was a flat 16 MB)
+        // The renderer here keeps all of its state host-side (calloc above): the guest's work buffer is never
+        // touched, so the size only decides how much of the game's own heap it sets aside. A flat 16 MB fit Link's
+        // Awakening and the Pokémon games, but Super Mario Odyssey carves it out of a 20 MB AudioSystemHeap along
+        // with its sound data, and the next 0.5 MB alloc there failed (abort at boot). Roughly the system's own
+        // estimate - mix and voice buffers, per-voice / per-mix / per-effect state - with a 1 MB floor.
+        const uint32_t *p = (const uint32_t *)req->data;
+        uint64_t samples = p[1], mixbufs = p[2], submixes = p[3], voices = p[4], sinks = p[5], effects = p[6];
+        uint64_t perf = p[7], splitters = p[9];
+        uint64_t n = 0x4000 + (mixbufs + 6) * samples * 4 * 2 + voices * 0x400 + (submixes + 1) * (0x400 + mixbufs * mixbufs * 4)
+                   + effects * 0x2000 + sinks * 0x400 + splitters * 0x200 + (perf + 1) * 0x2000;
+        if (n < 0x100000) n = 0x100000;
+        n = (n + 0xfff) & ~0xfffull;
+        OUT(uint64_t, 0) = n;
+        resp_size(resp, 8);
+        LOG("[audren] GetWorkBufferSize: %llu KB\n", (unsigned long long)(n >> 10));
+        break;
+    }
     case 2: case 4: ipc_return_object(resp, service_new("IAudioDevice", audio_device, NULL)); break;
     default: LOG("[audren] cmd %u (ok)\n", req->cmd);
     }

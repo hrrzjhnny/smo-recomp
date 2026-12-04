@@ -545,7 +545,14 @@ NVN(nvnCommandBufferResetCounter) { (void)c; static int seen_; if (!seen_++ && E
 static void call_rec(Cpu *c) {
     NvnCmdBuf *cb = cb_of(A(0));
     CmdRec *r = record_copy(c, CMD_CALL, 2, (uint32_t)A(1) * 8);
-    const uint64_t *h = (const uint64_t *)r->extra;
+    uint64_t *h = (uint64_t *)r->extra;
+    {   // null handles out (Super Mario Odyssey's title scene calls some - empty lists: nothing to run): the CALL's
+        // readers (exec_list, the shadow workers' sw_try / sw_run) take every handle for a list's first record
+        uint64_t k = 0;
+        for (uint64_t i = 0; i < r->x[0]; i++)
+            if (h[i]) h[k++] = h[i];
+        r->x[0] = k;
+    }
     for (uint64_t i = 0; i < r->x[0]; i++) {
         if (cb->nlcall == cb->lcall_cap) {
             int nc = cb->lcall_cap ? cb->lcall_cap * 2 : 64;

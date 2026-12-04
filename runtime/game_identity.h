@@ -29,6 +29,8 @@ static const GameIdentity GAME_IDENTITIES[] = {
     {{0x70, 0x9b, 0xfd, 0x66, 0x11, 0x52, 0x98, 0x64}, "Pok\xc3\xa9mon Violet", "4.0.0", true, "", "violet"},
     // Pokémon Scarlet 4.0.0 (update v786432; title 0100A3D008C5C000)
     {{0x42, 0x1c, 0x54, 0x11, 0xb4, 0x87, 0xeb, 0x4d}, "Pok\xc3\xa9mon Scarlet", "4.0.0", true, "scarlet", "scarlet"},
+    // Super Mario Odyssey 1.3.0 (update v393216; title 0100000000010000): the smo branch's target
+    {{0xb4, 0x24, 0xbe, 0x15, 0x0a, 0x8e, 0x7d, 0x78}, "Super Mario Odyssey", "1.3.0", true, "smo", "smo"},
     // recognised only (refused, with their name)
     {{0xae, 0xe8, 0xf1, 0x50, 0xdd, 0xa1, 0xb5, 0xa8}, "Pok\xc3\xa9mon Legends: Arceus", "1.1.1", false, NULL, NULL},
     {{0x72, 0x22, 0xe1, 0x3e, 0xcf, 0x6a, 0xdb, 0x32}, "Pok\xc3\xa9mon Legends: Z-A", "1.0.0", false, NULL, NULL},
