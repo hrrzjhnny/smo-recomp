@@ -1351,7 +1351,10 @@ static void emit_insn(Ctx *c, uint64_t w, uint32_t pc) {
         emit_tld4s(c, w);  // TLD4S (.F16: 0xdf8)
     } else if (OPM(0xc800000000000000ull, 0xfc00000000000000ull)) {  // TLD4 (110010: per Ryujinx's InstTable)
         emit_tld4(c, w);
-    } else if (OPM(0xdf58000000000000ull, 0xfff8000000000000ull)) {  // TMML
+    } else if (OPM(0xdf58000000000000ull, 0xfff8000000000000ull) ||  // TMML (as matched until now: Ryujinx's TMML.B code)
+               OPM(0xdf60000000000000ull, 0xfff8000000000000ull)) {  // TMML, bound texture (index at bit 36, emit_tmml's
+        // layout): Super Mario Odyssey's stage shaders query the LOD with it - the fragment program failed to
+        // translate ("unknown instruction df60...") and its draws were skipped every frame
         emit_tmml(c, w);
     } else if (OPM(0x3a00000000000000ull, 0xfe00000000000000ull)) {  // VMNMX
         emit_vmnmx(c, w);
