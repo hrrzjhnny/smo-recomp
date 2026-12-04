@@ -9012,9 +9012,10 @@ static void debug_draw(Prog *pr, CmdRec *r, bool indexed) {
         const TexBackend *cb_ = (const TexBackend *)st.rt.color[i]->backend;
         LOG(" %d:f%#x", i, st.rt.color[i]->format);
         if (st.rt.has_cview[i]) LOG("/view mask %#x f%#x", st.rt.cview[i].setmask, st.rt.cview[i].format);
-        LOG("/vk %d pass %d %p", cb_ ? (int)cb_->format : -1, (int)pass_color[i], (void *)st.rt.color[i]);
+        LOG("/vk %d pass %d %p at %llx (backend %p)", cb_ ? (int)cb_->format : -1, (int)pass_color[i], (void *)st.rt.color[i], (unsigned long long)st.rt.color[i]->addr, (void *)cb_);
     }
     if (st.rt.depth) LOG(" d%#x %p", st.rt.depth->format, (void *)st.rt.depth);
+    LOG(" | zr %g %g", st.depth_range[0][0], st.depth_range[0][1]);
     LOG(" | vp %.0f %.0f %.0f %.0f | attrs %#x blend %#x ds %02x%02x%02x poly %02x%02x chmask %08x offset %x %g %g %g\n",
         st.viewport[0][0], st.viewport[0][1], st.viewport[0][2], st.viewport[0][3], pr->vi->attr_mask, st.color_state[0], st.ds[0],
         st.ds[1], st.ds[2], st.poly[0], st.poly[1], st.channel_mask, st.poly[3], st.poly_offset[0], st.poly_offset[1],
@@ -9047,7 +9048,7 @@ static void debug_draw(Prog *pr, CmdRec *r, bool indexed) {
             if (!((pr->vi->cbuf_mask >> c) & 1) || c < 3 || !st.ubuf[0][c - 3].addr) continue;
             const float *u = (const float *)(uintptr_t)st.ubuf[0][c - 3].addr;
             LOG("[draw]   vcb%d %llx size %u:", c, (unsigned long long)st.ubuf[0][c - 3].addr, (unsigned)st.ubuf[0][c - 3].size);
-            for (int k = 0; k < 24 && k * 4 < (int)st.ubuf[0][c - 3].size; k++) LOG(" %.5g", u[k]);
+            for (int k = 0; k < 96 && k * 4 < (int)st.ubuf[0][c - 3].size; k++) LOG(" %.5g", u[k]);
             LOG("\n");
         }
         if (st.sbuf[0][0].addr) {
@@ -9070,7 +9071,7 @@ static void debug_draw(Prog *pr, CmdRec *r, bool indexed) {
                 st.tpool ? (int)st.tpool->count : -1, de ? (void *)de->dead_tex : NULL, de ? (unsigned)de->dead_format : 0);
             continue;
         }
-        LOG("[draw]   tex%d: %p %ux%u f%#x lv %u -> %ux%u scale %.4f %.4f%s", i, (void *)t, t->width, t->height, t->format,
+        LOG("[draw]   tex%d: %p at %llx (backend %p) %ux%u f%#x lv %u -> %ux%u scale %.4f %.4f%s", i, (void *)t, (unsigned long long)t->addr, (void *)b, t->width, t->height, t->format,
             b ? b->levels : 0, b ? b->width : 0, b ? b->height : 0, b ? b->sx : 0, b ? b->sy : 0, b && b->scalable ? " scalable" : "");
         {   // the pool entry behind the slot: its view (what the game asked to see of the texture: a depth / stencil
             // texture's stencil comes through a view in mode 1) and the sampler kind the shader was keyed with
@@ -13056,6 +13057,11 @@ static void exec_list(uint64_t handle, int depth) {
             // ClearTexture(cmd, texture, view, region, color, mask): a render-target clear of the texture alone (renderer.m)
             const struct { uint64_t tex; NvnTextureView view; uint8_t has_view; int32_t region[6]; float color[4]; } *ct = x;
             NvnTexture *t = nvn_texture_resolve((NvnTexture *)(uintptr_t)ct->tex);
+            if (ENV("LARECOMP_LOG_CLEARS"))
+                LOG("[tclear] frame %llu %ux%u f%#x at %llx colour %g %g %g %g mask %#x region %d %d %d %d%s\n",
+                    (unsigned long long)renderer_present_count(), t ? t->width : 0, t ? t->height : 0, t ? t->format : 0,
+                    t ? (unsigned long long)t->addr : 0ull, ct->color[0], ct->color[1], ct->color[2], ct->color[3], (uint32_t)r->x[4],
+                    ct->region[0], ct->region[1], ct->region[3], ct->region[4], t ? "" : " (no texture)");
             if (!t) break;
             snap_reason = "clear-texture"; snapshots_invalidate(NULL);
             alias_before_write(t, 0, "clear");
@@ -13080,6 +13086,10 @@ static void exec_list(uint64_t handle, int depth) {
         }
         case CMD_CLEAR_DEPTH_STENCIL:
             snap_reason = "clear-depth"; snapshots_invalidate(NULL);
+            if (ENV("LARECOMP_LOG_CLEARS") && st.rt.depth) {
+                LOG("[dclear] frame %llu %ux%u f%#x depth %d value %g stencil value %u mask %#x\n", (unsigned long long)renderer_present_count(),
+                    st.rt.depth->width, st.rt.depth->height, st.rt.depth->format, r->x[0] != 0, r->f[0], (unsigned)r->x[1], (unsigned)r->x[2]);
+            }
             if (ct_on() && st.rt.depth)
                 LOG("[ct] clear-depth %p d%d s%d sc %d %d %d %d\n", (void *)st.rt.depth, r->x[0] != 0, r->x[2] != 0, st.scissor[0][0],
                     st.scissor[0][1], st.scissor[0][2], st.scissor[0][3]);
