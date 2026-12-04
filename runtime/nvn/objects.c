@@ -1049,7 +1049,10 @@ static void pool_entries_forget(NvnTexture *t) {
         for (int i = 0; i < d->count && t->pool_refs; i++)
             if (ents[i].tex == t) {
                 ents[i].tex = NULL;
-                ents[i].has_view = false;
+                // (has_view / view kept: a healed slot - nvn_pool_entry_heal - is sampled through the view it was
+                // registered with. Super Mario Odyssey's HUD text shadow is drawn into transient targets finalized
+                // before the list runs, and its mask pass reads the blurred text's alpha through a view's swizzle:
+                // without it the mask read the white clear colour, a solid white box behind the coin counter.)
                 ents[i].dead_format = t->format + 1;
                 ents[i].dead_tex = t;
                 t->pool_refs--;

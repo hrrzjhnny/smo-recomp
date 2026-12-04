@@ -6666,7 +6666,14 @@ static void texture_info(int stage, ShaderInfo *si, int i, VkDescriptorImageInfo
     NvnTexEntry *ent = NULL;  // (shadow slots: what the view came from)
     if (h && st.tpool && tic < (uint32_t)st.tpool->count) {
         NvnTexEntry *e = ent = &((NvnTexEntry *)st.tpool->entries)[tic];
-        if (!e->tex && e->dead_tex) nvn_pool_entry_heal(e);  // (finalized under the slot: objects.c)
+        if (!e->tex && e->dead_tex) {
+            nvn_pool_entry_heal(e);  // (finalized under the slot: objects.c)
+            extern bool g_debug_frame;
+            if (g_debug_frame && e->tex)  // (debug: what a finalized slot came back as)
+                LOG("[draw]   slot %u healed: %ux%u fmt %#x at %llx\n", tic, e->tex->width, e->tex->height, e->tex->format,
+                    (unsigned long long)e->tex->addr);
+            else if (g_debug_frame) LOG("[draw]   slot %u: finalized, not healed\n", tic);
+        }
         if (e->tex) {
             // Per-frame memo: ~2400 lookups per overworld frame recomputed the view (format / range math, cache
             // probe). The first lookup of a frame still runs vk_view (upload check); a view that may have been
@@ -9053,7 +9060,16 @@ static void debug_draw(Prog *pr, CmdRec *r, bool indexed) {
     for (int i = 0; i < pr->fi->ntex && i < 64; i++) {  // fragment textures: guest size / format, allocation, scale
         NvnTexture *t = shader_texture_object(1, &pr->fi->tex[i]);
         const TexBackend *b = t ? (const TexBackend *)t->backend : NULL;
-        if (!t) { LOG("[draw]   tex%d: none\n", i); continue; }
+        if (!t) {  // (why: the bound handle, its pool slot, the pool's size)
+            int sl = ((int)pr->fi->tex[i].handle_offset - 0x20) / 8;
+            uint64_t hh = (sl >= 0 && sl < 32) ? st.tex[1][sl] : 0;
+            const NvnTexEntry *de = st.tpool && (hh & 0xFFFFF) < (uint32_t)st.tpool->count
+                                        ? &((NvnTexEntry *)st.tpool->entries)[hh & 0xFFFFF] : NULL;
+            LOG("[draw]   tex%d: none (handle offset %#x slot %d handle %llx tic %u pool %d, dead tex %p format %u)\n", i,
+                (unsigned)pr->fi->tex[i].handle_offset, sl, (unsigned long long)hh, (unsigned)(hh & 0xFFFFF),
+                st.tpool ? (int)st.tpool->count : -1, de ? (void *)de->dead_tex : NULL, de ? (unsigned)de->dead_format : 0);
+            continue;
+        }
         LOG("[draw]   tex%d: %p %ux%u f%#x lv %u -> %ux%u scale %.4f %.4f%s", i, (void *)t, t->width, t->height, t->format,
             b ? b->levels : 0, b ? b->width : 0, b ? b->height : 0, b ? b->sx : 0, b ? b->sy : 0, b && b->scalable ? " scalable" : "");
         {   // the pool entry behind the slot: its view (what the game asked to see of the texture: a depth / stencil
@@ -9113,6 +9129,18 @@ static void debug_draw(Prog *pr, CmdRec *r, bool indexed) {
                 }
                 raw_layer = 0;
                 ncube++;
+            }
+        }
+        if (t->format == 0x49 && t->width <= 16 && t->height <= 16 && b && t->addr) {  // (tiny BC4: guest bytes + GPU copy)
+            static int ntiny;
+            if (ntiny < 8) {
+                const uint8_t *g = (const uint8_t *)(uintptr_t)t->addr;
+                char path[64];
+                snprintf(path, sizeof path, "build/tex_bc4tiny_%02d.png", ntiny++);
+                LOG("[draw]   tex%d tiny BC4 %ux%u at %llx: %02x %02x %02x %02x %02x %02x %02x %02x | %02x %02x %02x %02x %02x %02x %02x %02x -> %s\n",
+                    i, t->width, t->height, (unsigned long long)t->addr, g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7],
+                    g[8], g[9], g[10], g[11], g[12], g[13], g[14], g[15], path);
+                renderer_save_texture_tex((TexBackend *)b, path);
             }
         }
         if (t->format == 0x49 && t->width >= 512 && b) {  // (BC4 glyph atlases: the GPU copy, once each)
@@ -13014,8 +13042,9 @@ static void exec_list(uint64_t handle, int depth) {
             snap_reason = "clear-color"; snapshots_invalidate(NULL);
             int index = (int)r->x[0];
             if (ENV("LARECOMP_LOG_CLEARS") && index < st.rt.ncolor && st.rt.color[index])
-                LOG("[cclear] frame %llu idx %d %ux%u f%#x mask %#x\n", (unsigned long long)renderer_present_count(), index,
-                    st.rt.color[index]->width, st.rt.color[index]->height, st.rt.color[index]->format, (uint32_t)r->x[2]);
+                LOG("[cclear] frame %llu idx %d %ux%u f%#x mask %#x kind %d colour %g %g %g %g\n", (unsigned long long)renderer_present_count(), index,
+                    st.rt.color[index]->width, st.rt.color[index]->height, st.rt.color[index]->format, (uint32_t)r->x[2],
+                    (int)r->x[5], ((const float *)x)[0], ((const float *)x)[1], ((const float *)x)[2], ((const float *)x)[3]);
             if (ct_on() && index < st.rt.ncolor && st.rt.color[index])
                 LOG("[ct] clear-color %p mask %#x sc %d %d %d %d\n", (void *)st.rt.color[index], (uint32_t)r->x[2], st.scissor[0][0], st.scissor[0][1],
                     st.scissor[0][2], st.scissor[0][3]);
