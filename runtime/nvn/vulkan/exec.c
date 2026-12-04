@@ -9491,6 +9491,14 @@ static void copy_texture_to_buffer(const TexRefRec *src, uint64_t dst) {
     wait_why = "texture -> buffer readback";
     renderer_flush();  // the CPU may read the result right after the fence
     memcpy((void *)(uintptr_t)dst, out.ptr, total);
+    if (ENV("LARECOMP_LOG_T2B")) {  // (debug) texture -> buffer readbacks: what the CPU gets
+        static int nlog;
+        if (nlog++ < 200)
+            LOG("[t2b] frame %llu %ux%u f%#x region %d %d %d x %d -> %llx (%llu bytes): %08x %08x %08x %08x\n",
+                (unsigned long long)renderer_present_count(), t->width, t->height, t->format, rg[0], rg[1], rg[3], rg[4],
+                (unsigned long long)dst, (unsigned long long)total, total >= 4 ? ((uint32_t *)out.ptr)[0] : 0,
+                total >= 8 ? ((uint32_t *)out.ptr)[1] : 0, total >= 12 ? ((uint32_t *)out.ptr)[2] : 0, total >= 16 ? ((uint32_t *)out.ptr)[3] : 0);
+    }
     if (small_mem) vmaDestroyImage(g_vk.vma, srcimg, small_mem);
 }
 
