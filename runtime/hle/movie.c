@@ -842,6 +842,38 @@ static void dec_get_output_buffer(Cpu *c) {
         c->x[0] = 0;
         return;
     }
+    {
+        static int nlog;
+        if (nlog++ < 4) LOG("[movie] GetOutputBuffer %d: game buffer %llx capacity %llu offset %d size %d; frame %u bytes "
+                            "(%dx%d stride %d)\n", i, (unsigned long long)b->base, (unsigned long long)b->capacity,
+                            b->offset, b->size, d->out_size[i], d->width, d->height, d->stride);
+    }
+    uint64_t tight = (uint64_t)d->width * d->height * 3 / 2;
+    if (b->base && d->video && d->out_size[i] && b->capacity >= tight && b->capacity < d->out_size[i]) {
+        // the game's own memory, sized for a packed NV12 frame (Super Mario Odyssey: 480x272 in 195840 bytes): ours
+        // has a 512 stride and its chroma after 16-aligned rows - repacked
+        uint8_t *dst = (uint8_t *)(uintptr_t)b->base;
+        const uint8_t *src = d->out_mem[i];
+        int w = d->width, h = d->height, uv_off = d->stride * ((h + 15) & ~15);
+        for (int y = 0; y < h; y++) memcpy(dst + (size_t)y * w, src + (size_t)y * d->stride, (size_t)w);
+        for (int y = 0; y < h / 2; y++)
+            memcpy(dst + (size_t)w * h + (size_t)y * w, src + uv_off + (size_t)y * d->stride, (size_t)w);
+        b->offset = 0;
+        b->size = (int32_t)tight;
+        d->cpu_video_out = true;
+        c->x[0] = 0;
+        return;
+    }
+    if (b->base && b->capacity >= d->out_size[i]) {
+        // the game's own memory (Super Mario Odyssey: SetDataAndCapacity on its frame buffer, then this): the frame
+        // is copied there - handing it our buffer instead left the game's zeros, a green movie panel (NV12 0,0,0)
+        memcpy((void *)(uintptr_t)b->base, d->out_mem[i], d->out_size[i]);
+        b->offset = 0;
+        b->size = (int32_t)d->out_size[i];
+        if (d->video && d->out_size[i] > 0) d->cpu_video_out = true;
+        c->x[0] = 0;
+        return;
+    }
     memset(b, 0, sizeof *b);
     b->base = (uint64_t)(uintptr_t)d->out_mem[i];
     b->capacity = d->out_cap;
