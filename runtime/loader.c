@@ -134,11 +134,13 @@ static uint64_t resolve(Module *m, uint32_t symidx) {
     const char *name = symname(m, s);
     // host implementation wins over the guest SDK's (also for the SDK's calls to itself through its PLT: fibers)
     HostFn impl = hle_lookup_impl(name);
+    if (impl && getenv("LARECOMP_LOG_IMPORTS")) LOG("[loader] %s: import %s -> host implementation\n", m->name, name);
     if (impl) return hle_register(name, impl);
     if (s->shndx) return m->base + s->value;
     uint64_t a = loader_find_symbol(name);
     if (a) return a;
     if ((s->info >> 4) == 2) return 0;  // weak undefined
+    LOG("[loader] %s: import %s found nowhere: a host stub with no implementation\n", m->name, name);
     return hle_register(name, NULL);
 }
 

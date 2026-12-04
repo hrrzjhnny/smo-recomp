@@ -828,6 +828,16 @@ static const char *romfs_file_base(uint64_t off, uint64_t *base) {
 }
 const char *romfs_file_at(uint64_t off) { return romfs_file_base(off, NULL); }
 
+// A RomFS file by path ("MovieData/x.mp4", no leading slash), for host readers (hle/movie.c: FFmpeg reads a movie
+// out of romfs.bin, as Super Mario Odyssey's RomFS is an image, not a folder): its image offset and size.
+bool romfs_find(const char *rel, uint64_t *off, uint64_t *size) {
+    while (*rel == '/') rel++;
+    for (int i = 0; i < rom_nfiles; i++)
+        if (!strcmp(rom_files[i].path, rel)) { *off = rom_files[i].off; *size = rom_files[i].size; return true; }
+    return false;
+}
+ssize_t romfs_pread(uint8_t *dst, uint64_t size, uint64_t off) { return romfs_read(dst, size, off); }
+
 void romfs_file_read_hook(const char *path);
 
 // ------------------------------------------------------------------ IStorage (raw RomFS image)

@@ -17,6 +17,7 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "../hle.h"
 #include "../settings.h"
@@ -169,7 +170,48 @@ typedef struct {
     AVPacket *pkt;
     bool have_pkt, eof;
     bool skippable;  // the launch opening (forced on the first launch, no save yet): A / B / + ends it
+    AVIOContext *io;  // a movie read out of romfs.bin (ex_open_image), else NULL: FFmpeg opened a host file
+    uint64_t io_off, io_size, io_pos;
 } Extractor;
+
+// A RomFS image (Super Mario Odyssey: romfs.bin, no folder) has no host file to hand FFmpeg: its reads go through
+// the RomFS (services/fs.c) instead, at the file's offset in the image.
+extern bool romfs_find(const char *rel, uint64_t *off, uint64_t *size);
+extern ssize_t romfs_pread(uint8_t *dst, uint64_t size, uint64_t off);
+static int ex_io_read(void *op, uint8_t *buf, int n) {
+    Extractor *e = op;
+    if (e->io_pos >= e->io_size) return AVERROR_EOF;
+    if ((uint64_t)n > e->io_size - e->io_pos) n = (int)(e->io_size - e->io_pos);
+    ssize_t r = romfs_pread(buf, (uint64_t)n, e->io_off + e->io_pos);
+    if (r <= 0) return AVERROR_EOF;
+    e->io_pos += (uint64_t)r;
+    return (int)r;
+}
+static int64_t ex_io_seek(void *op, int64_t pos, int whence) {
+    Extractor *e = op;
+    whence &= ~AVSEEK_FORCE;
+    if (whence == AVSEEK_SIZE) return (int64_t)e->io_size;
+    int64_t at = whence == SEEK_SET ? pos : whence == SEEK_CUR ? (int64_t)e->io_pos + pos : (int64_t)e->io_size + pos;
+    if (at < 0) return -1;
+    e->io_pos = (uint64_t)at;
+    return at;
+}
+static bool ex_open_image(Extractor *e, const char *rel) {
+    if (!romfs_find(rel, &e->io_off, &e->io_size)) return false;
+    e->io_pos = 0;
+    uint8_t *buf = av_malloc(64 << 10);
+    e->io = buf ? avio_alloc_context(buf, 64 << 10, 0, e, ex_io_read, NULL, ex_io_seek) : NULL;
+    if (!e->io) { av_free(buf); return false; }
+    e->fmt = avformat_alloc_context();
+    if (!e->fmt) return false;
+    e->fmt->pb = e->io;
+    e->fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
+    return true;
+}
+static void ex_close(Extractor *e) {
+    if (e->fmt) avformat_close_input(&e->fmt);
+    if (e->io) { av_freep(&e->io->buffer); avio_context_free(&e->io); }
+}
 
 static bool g_skip_held;           // ex_fill: A / B held at the last look
 static double g_skip_pressed_at;    // when they were pressed (0 = not yet)
@@ -216,7 +258,7 @@ static void ex_set_data_source(Cpu *c) {
     const char *path = (const char *)(uintptr_t)c->x[2];
     // Replacing a source also drops its last packet and track selection, including after a failed open.
     if (e->pkt) av_packet_free(&e->pkt);
-    if (e->fmt) avformat_close_input(&e->fmt);
+    ex_close(e);
     e->selected = 0;
     e->ntracks = 0;
     e->have_pkt = e->eof = e->skippable = false;
@@ -228,14 +270,17 @@ static void ex_set_data_source(Cpu *c) {
     LOG("[movie] open %s -> %s\n", path ? path : "(null)", host);
     { extern void pace_hitch(const char *why);  // nvn/pace.c
       pace_hitch("a movie"); }
-    if (avformat_open_input(&e->fmt, host, NULL, NULL) < 0 || avformat_find_stream_info(e->fmt, NULL) < 0) {
+    struct stat sb;
+    bool image = stat(host, &sb) != 0 && ex_open_image(e, rel ? rel : "");  // (a RomFS image: no file there)
+    if (image) LOG("[movie] %s: read from the RomFS image (%llu bytes)\n", rel, (unsigned long long)e->io_size);
+    if (avformat_open_input(&e->fmt, image ? NULL : host, NULL, NULL) < 0 || avformat_find_stream_info(e->fmt, NULL) < 0) {
         LOG("[movie] cannot open %s\n", host);
-        if (e->fmt) avformat_close_input(&e->fmt);
+        ex_close(e);
         c->x[0] = 1;
         return;
     }
     e->pkt = av_packet_alloc();
-    if (!e->pkt) { avformat_close_input(&e->fmt); c->x[0] = 1; return; }
+    if (!e->pkt) { ex_close(e); c->x[0] = 1; return; }
     // the opening at launch can always be skipped, vanilla and randomizer (with no save yet the game forces it)
     e->skippable = rel && strstr(rel, "movie/opening.webm");
     if (e->skippable) g_skip_pressed_at = 0;  // (a press that ended the title's attract replay isn't for this one)
@@ -359,7 +404,7 @@ static void movie_track(int kind, void *p, bool add) {
 static void ex_dtor(Cpu *c) {
     Extractor *e = self_state(c);
     if (e && e->pkt) av_packet_free(&e->pkt);
-    if (e && e->fmt) avformat_close_input(&e->fmt);
+    if (e) ex_close(e);
     if (e) movie_track(0, e, false);
     c->x[0] = 0;
 }
@@ -384,10 +429,20 @@ EX_LOCKED(ex_get_sample_time)
 EX_LOCKED(ex_cached_duration)
 EX_LOCKED(ex_set_data_source)
 
+// slot 2, SetDataSource(const char *path): the path in x1, not x2 as slot 15's (ClientStreamReader*, path). Super Mario
+// Odyssey opens its movies through it (with no reader).
+static void ex_set_data_source_path(Cpu *c) { c->x[2] = c->x[1]; ex_set_data_source_l(c); }
+
+static void movie_extractor_ctor(Cpu *c);
+// (ContainerType, CacheSize): Super Mario Odyssey's constructor - the cache size is the Android cache's, which FFmpeg
+// doesn't have. Not hooked, it ran the guest's own stagefright extractor, whose cache fetcher never started: the
+// game waited on it forever as each kingdom started.
+HLE_FUNC("_ZN5movie9ExtractorC1ENS_13ContainerTypeENS_9CacheSizeE", movie_extractor_ctor_cache) { movie_extractor_ctor(c); }
+
 HLE_FUNC("_ZN5movie9ExtractorC1ENS_13ContainerTypeE", movie_extractor_ctor) {
     uint64_t vt = g_ex_vt;
     if (!vt) {
-        HostFn f[16] = {ex_dtor_l, ex_dtor_l, movie_log_slot, movie_log_slot, ex_get_track_count_l,
+        HostFn f[16] = {ex_dtor_l, ex_dtor_l, ex_set_data_source_path, movie_log_slot, ex_get_track_count_l,
                         ex_get_track_config_l, ex_select_track_l, movie_log_slot, ex_seek_l, ex_get_sample_track_l,
                         ex_read_l, ex_advance_l, ex_get_sample_time_l, movie_log_slot, ex_cached_duration_l,
                         ex_set_data_source_l};
@@ -559,6 +614,28 @@ static void dec_stop(Cpu *c) {
     c->x[0] = 0;
 }
 
+// slots 7 / 8: Reset and Flush (MediaCodec's): everything queued is dropped - the codec's frames, the pending ones,
+// the output buffers not yet acquired - and the input buffers are all free again. Super Mario Odyssey loops its
+// play-guide movies so (a seek, then Flush): as no-ops, FFmpeg was left drained after the end of stream and the
+// game asked for an input buffer forever.
+static void dec_flush(Cpu *c) {
+    Decoder *d = self_state(c);
+    static int nlog;
+    if (nlog++ < 8) LOG("[movie] decoder %s flushed\n", d->video ? "video" : "audio");
+    pthread_mutex_lock(&d->lock);
+    if (d->ctx) avcodec_flush_buffers(d->ctx);
+    for (int i = 0; i < d->npending; i++) av_frame_free(&d->pending[i]);
+    d->npending = 0;
+    d->eos_pending = false;
+    for (int i = 0; i < d->nready; i++) d->out_busy[d->ready[i].idx] = false;  // (acquired ones: the game's to release)
+    d->nready = 0;
+    for (int i = 0; i < NIN; i++) d->in_busy[i] = false;
+    bool stopped = d->stopped;
+    pthread_mutex_unlock(&d->lock);
+    if (!stopped) dec_signal(c, d, 0);
+    c->x[0] = 0;
+}
+
 static uint64_t n_acq_in, n_send, n_acq_out, n_get_out, n_rel_out, n_frames;
 static void movie_stats(void) {
     static uint64_t last;
@@ -671,7 +748,9 @@ static void dec_send_input(Cpu *c) {
         d->pkt->data = d->in_mem[idx] + off;
         d->pkt->size = size;
         d->pkt->pts = time;
-        avcodec_send_packet(d->ctx, d->pkt);
+        int err = avcodec_send_packet(d->ctx, d->pkt);
+        static int nerr;
+        if (err < 0 && nerr++ < 8) LOG("[movie] decoder %s: send_packet %d (size %d time %lld)\n", d->video ? "video" : "audio", err, size, (long long)time);
     }
     if (flags & MOVIE_EOS) avcodec_send_packet(d->ctx, NULL);
     bool produced = false;
@@ -795,7 +874,7 @@ RT_ON_RESET(movie_reset) {
     for (int i = 0; i < MAX_MOVIE_OBJS; i++) {
         Extractor *e = g_movie_objs[0][i];
         if (e && e->pkt) av_packet_free(&e->pkt);
-        if (e && e->fmt) avformat_close_input(&e->fmt);
+        if (e) ex_close(e);
         Decoder *d = g_movie_objs[1][i];
         if (d) dec_free(d);
         g_movie_objs[0][i] = g_movie_objs[1][i] = NULL;
@@ -831,7 +910,7 @@ HLE_FUNC("_ZN5movie7DecoderC1ENS_11DecoderTypeENS_19DecoderOutputFormatENS_11Dec
     uint64_t vt = g_dec_vt;
     if (!vt) {
         HostFn f[19] = {dec_dtor, dec_dtor, dec_configure, dec_register_events, dec_get_output_format,
-                        dec_start, dec_stop, ok, ok, dec_acquire_input, dec_get_input_buffer, dec_send_input,
+                        dec_start, dec_stop, dec_flush, dec_flush, dec_acquire_input, dec_get_input_buffer, dec_send_input,
                         dec_acquire_output, dec_get_output_buffer, dec_get_counts, dec_release_output, ok,
                         movie_log_slot, dec_get_output_buffer_format};
         vt = g_dec_vt = make_vtable(f, 19, "Decoder");
