@@ -9115,6 +9115,20 @@ static void debug_draw(Prog *pr, CmdRec *r, bool indexed) {
                 ncube++;
             }
         }
+        if (t->format == 0x49 && t->width >= 512 && b) {  // (BC4 glyph atlases: the GPU copy, once each)
+            static const void *seen[16];
+            static int nseen;
+            bool done = false;
+            for (int k = 0; k < nseen; k++) done |= seen[k] == (const void *)t;
+            if (!done && nseen < 16) {
+                seen[nseen++] = t;
+                char path[64];
+                snprintf(path, sizeof path, "build/tex_bc4_%02d.png", nseen - 1);
+                LOG("[draw]   tex%d BC4 %ux%u layers %u at %llx -> %s\n", i, t->width, t->height, t->depth,
+                    (unsigned long long)t->addr, path);
+                renderer_save_texture_tex((TexBackend *)b, path);
+            }
+        }
         if (t->format == 0x1 && t->width >= 256 && t->addr) {  // (R8 atlases, e.g. a glyph cache: guest bytes vs the GPU copy)
             const uint8_t *g = (const uint8_t *)(uintptr_t)t->addr;
             uint64_t n = (uint64_t)t->width * t->height, nz = 0;
