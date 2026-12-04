@@ -9066,7 +9066,7 @@ static void debug_draw(Prog *pr, CmdRec *r, bool indexed) {
                 LOG(" | slot %d id %u view mask %#x fmt %#x ds %u target %u swz %u,%u,%u,%u levels %u+%u kind %d", slot, tic,
                     e->view.setmask, e->view.format, e->view.ds_mode, e->view.target, e->view.swizzle[0], e->view.swizzle[1],
                     e->view.swizzle[2], e->view.swizzle[3], e->view.base_level, e->view.num_levels, slot_kind(e));
-            else if (e) LOG(" | slot %d id %u no view (texture ds %u) kind %d", slot, tic, t->ds_mode, slot_kind(e));
+            else if (e) LOG(" | slot %d id %u no view (texture ds %u swz %u,%u,%u,%u) kind %d", slot, tic, t->ds_mode, t->swizzle[0], t->swizzle[1], t->swizzle[2], t->swizzle[3], slot_kind(e));
         }
         LOG(" vk %d\n", b ? (int)b->format : -1);
         // (investigation: Scarlet / Violet's stripes) the inputs of the full-screen passes that write the scene's HDR
@@ -9361,6 +9361,14 @@ static void copy_buffer_to_texture(uint64_t src, const TexRefRec *dst) {
     uint64_t row, img;
     copy_region_dims(t, dst, &fi, rg, &level, &row, &img);
     if (!fi || !fi->bpb) return;
+    if (ENV("LARECOMP_LOG_BUF2TEX")) {  // (debug) each buffer -> texture copy
+        const uint8_t *sp = (const uint8_t *)(uintptr_t)src;
+        uint64_t nzb = 0, n = row * (uint64_t)((rg[4] + fi->bh - 1) / fi->bh);
+        for (uint64_t i = 0; i < n && i < (1u << 20); i++) nzb += sp[i] != 0;
+        LOG("[vk] buf2tex %llx -> %ux%u fmt %#x at %llx region %d,%d %dx%d: %llu of %llu source bytes nonzero\n",
+            (unsigned long long)src, t->width, t->height, t->format, (unsigned long long)t->addr, rg[0], rg[1], rg[3], rg[4],
+            (unsigned long long)nzb, (unsigned long long)n);
+    }
     TexBackend *b = vk_tex(t, false);  // prior CPU contents uploaded first
     renderer_mark_gpu_owned(t);
     if (b->aspect == (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)) return;
