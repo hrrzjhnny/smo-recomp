@@ -2532,7 +2532,16 @@ static inline const GWin *gwin(void) {
 #define gwin_base (gwin()->base)
 #define gwin_max (gwin()->max)
 // bytes of the window the game has set up: the heap size, or the whole physical region
-static uint64_t gwin_want(void) { return gwin()->phys ? gwin_.max : kernel_heap_size(); }
+// The window bytes the one import must cover: a heap game's heap and, with overlap, the storage copies' ring right after
+// it (snap_on). The ring was left out (gmem_heap_size, the lazy chunks' answer, had it): a draw whose storage buffer was
+// snapshotted read its copy past the import's end as zeros - Super Mario Odyssey's text (instanced glyphs, their
+// records in storage buffer 0) was never drawn until LARECOMP_GPU_OVERLAP=0.
+static uint64_t snap_ring_end(void);
+static uint64_t gwin_want(void) {
+    if (gwin()->phys) return gwin_.max;
+    uint64_t heap = kernel_heap_size(), ring = snap_ring_end();
+    return ring > heap ? ring : heap;
+}
 
 // (debug) LARECOMP_GLSL_OVERRIDE=1: a file glsl_override/<code address>.{vert,frag} (the names LARECOMP_DUMP_GLSL
 // writes under build/glsl) replaces that stage's translation - a hand-edited copy, to bisect a shader bug in the game
@@ -8976,6 +8985,9 @@ static void debug_draw(Prog *pr, CmdRec *r, bool indexed) {
         (unsigned long long)(indexed ? r->x[6] : r->x[4]), (unsigned long long)r->x[0], (unsigned long long)r->x[2],
         (unsigned long long)st.program->stages[0].code_addr, (unsigned long long)st.program->stages[1].code_addr,
         pr->vi->cbuf_mask, pr->fi->cbuf_mask, st.rt.ncolor);
+    if (pr->vi->uses_gmem && st.sbuf[0][0].addr)  // (storage buffer 0 of the vertex stage, against the gmem window)
+        LOG(" | vs sb0 %llx+%llx (gmem %llx+%llx)", (unsigned long long)st.sbuf[0][0].addr, (unsigned long long)st.sbuf[0][0].size,
+            (unsigned long long)gwin_base, (unsigned long long)gwin_max);
     for (int i = 0; i < st.rt.ncolor; i++) if (st.rt.color[i]) LOG(" %ux%u/f%#x", st.rt.color[i]->width, st.rt.color[i]->height, st.rt.color[i]->format);
     // (investigation) each colour slot as bound: its index, the view's format when the game named one, the Vulkan
     // format of the image and of the pass, the texture
