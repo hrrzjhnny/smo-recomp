@@ -8409,6 +8409,14 @@ static void draw_(CmdRec *r, bool indexed) {
         if (g_cur_fs_hash) widescreen_backdrop_seen(g_cur_fs_hash);  // (no lock: rare writes of one frame number / camera)
         if (st.ubuf[0][5].addr) widescreen_scene_ubo((const float *)(uintptr_t)st.ubuf[0][5].addr, st.ubuf[0][5].size);
     }
+    if (st.rt.ncolor >= 4 && st.rt.color[0]) {  // (log) the game's dynamic resolution: its G-buffer's size when it changes
+        static uint32_t drs_w, drs_h;
+        NvnTexture *g0 = st.rt.color[0];
+        if (g0->width != drs_w || g0->height != drs_h) {
+            drs_w = g0->width; drs_h = g0->height;
+            LOG("[drs] frame %llu G-buffer %ux%u f%#x\n", (unsigned long long)renderer_present_count(), drs_w, drs_h, g0->format);
+        }
+    }
     mv_note_draw(pr);
     if (fsr2_wanted() && fsr2_copy(pr)) return;  // (FSR 2 resolved the frame in place of the game's copy)
     if (g_debug_frame) debug_draw(pr, r, indexed);
