@@ -1899,6 +1899,13 @@ static void begin_pass_(void) {
         ca[i] = (VkRenderingAttachmentInfo){.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         pass_color[i] = VK_FORMAT_UNDEFINED;
         if (!t) continue;
+        if (!renderer_texture_sane(t)) {  // (a garbage texture object: textures.c renderer_texture_sane)
+            static int nbad;
+            if (nbad++ < 10) LOG("[vk] render target %d: texture object %p has backend %p, not ours - skipped (%ux%u fmt %#x target %u addr %llx)\n",
+                                 i, (void *)t, t->backend, t->width, t->height, t->format, t->target, (unsigned long long)t->addr);
+            st.rt.color[i] = NULL;
+            continue;
+        }
         renderer_mark_gpu_owned(t);
         uint32_t nly;
         VkImageView v = vk_render_view(t, &st.rt.cview[i], st.rt.has_cview[i], &nly);
@@ -9343,7 +9350,7 @@ static void copy_region_dims(NvnTexture *t, const TexRefRec *ref, const FormatIn
 
 static void copy_buffer_to_texture(uint64_t src, const TexRefRec *dst) {
     snap_reason = "buf2tex"; snapshots_invalidate(NULL);
-    NvnTexture *t = (NvnTexture *)(uintptr_t)dst->tex;
+    NvnTexture *t = nvn_texture_resolve((NvnTexture *)(uintptr_t)dst->tex);
     if (!t || !src) return;
     alias_before_write(t, 0, "upload");
     vk_end_pass();
@@ -9385,7 +9392,7 @@ static void copy_buffer_to_texture(uint64_t src, const TexRefRec *dst) {
 }
 
 static void copy_texture_to_buffer(const TexRefRec *src, uint64_t dst) {
-    NvnTexture *t = (NvnTexture *)(uintptr_t)src->tex;
+    NvnTexture *t = nvn_texture_resolve((NvnTexture *)(uintptr_t)src->tex);
     if (!t || !dst || dst < GUEST_LO) return;
     t = alias_read(t);
     vk_end_pass();
@@ -9538,7 +9545,7 @@ static void copy_texture_gpu(const TexRefRec *src, const TexRefRec *dst, uint64_
 // (#64). Rare (one copy per photo), so the wait for the GPU is fine. LARECOMP_VK_LINEAR_WRITEBACK=0: the image only.
 static void copy_texture(const TexRefRec *src, const TexRefRec *dst, uint64_t flags) {
     copy_texture_gpu(src, dst, flags);
-    NvnTexture *dt = (NvnTexture *)(uintptr_t)dst->tex;
+    NvnTexture *dt = nvn_texture_resolve((NvnTexture *)(uintptr_t)dst->tex);
     static int on = -1;
     if (on < 0) on = !ENV("LARECOMP_VK_LINEAR_WRITEBACK") || atoi(ENV("LARECOMP_VK_LINEAR_WRITEBACK")) != 0;
     if (!on || !dt || !dt->stride || dt->addr < GUEST_LO || (dst->has_view && (dst->view.setmask & 1) && dst->view.base_level))
@@ -9555,7 +9562,7 @@ static void copy_texture(const TexRefRec *src, const TexRefRec *dst, uint64_t fl
 
 static void copy_texture_gpu(const TexRefRec *src, const TexRefRec *dst, uint64_t flags) {
     snap_reason = "tex2tex"; snapshots_invalidate(NULL);
-    NvnTexture *st_ = (NvnTexture *)(uintptr_t)src->tex, *dt = (NvnTexture *)(uintptr_t)dst->tex;
+    NvnTexture *st_ = nvn_texture_resolve((NvnTexture *)(uintptr_t)src->tex), *dt = nvn_texture_resolve((NvnTexture *)(uintptr_t)dst->tex);
     if (!st_ || !dt) return;
     vk_end_pass();
     if (dl_on == 2) renderer_flush();  // (LARECOMP_VK_DEVLOST_TRACE=2: each copy its own submission, waited on)
@@ -11882,11 +11889,11 @@ static void rt_from_rec(const CmdRec *r, RtState *o) {  // (CMD_SET_RENDER_TARGE
     memset(o, 0, sizeof *o);
     o->ncolor = (int)r->x[0] > 8 ? 8 : (int)r->x[0];
     for (int i = 0; i < o->ncolor; i++) {
-        o->color[i] = (NvnTexture *)(uintptr_t)rt->tex[i];
+        o->color[i] = nvn_texture_resolve((NvnTexture *)(uintptr_t)rt->tex[i]);
         o->cview[i] = rt->views[i];
         o->has_cview[i] = rt->has_view[i];
     }
-    o->depth = (NvnTexture *)(uintptr_t)rt->depth;
+    o->depth = nvn_texture_resolve((NvnTexture *)(uintptr_t)rt->depth);
     o->dview = rt->dview;
     o->has_dview = rt->has_dview;
 }
@@ -12978,7 +12985,7 @@ static void exec_list(uint64_t handle, int depth) {
         case CMD_CLEAR_TEXTURE: {
             // ClearTexture(cmd, texture, view, region, color, mask): a render-target clear of the texture alone (renderer.m)
             const struct { uint64_t tex; NvnTextureView view; uint8_t has_view; int32_t region[6]; float color[4]; } *ct = x;
-            NvnTexture *t = (NvnTexture *)(uintptr_t)ct->tex;
+            NvnTexture *t = nvn_texture_resolve((NvnTexture *)(uintptr_t)ct->tex);
             if (!t) break;
             snap_reason = "clear-texture"; snapshots_invalidate(NULL);
             alias_before_write(t, 0, "clear");

@@ -34,7 +34,9 @@ typedef struct NvnTexture {
     uint32_t pool_refs;  // texture pool entries that name it (cleared when it is finalized: runtime/nvn/objects.c)
     bool format_views;   // named through a view in a format the backend can only give with a flag (Metal: PixelFormatView)
     char label[64];
+    struct NvnTexture *succ;  // (destroyed: the live texture on its storage last found - objects.c nvn_texture_resolve)
 } NvnTexture;
+NvnTexture *nvn_texture_resolve(NvnTexture *t);  // a recorded texture pointer -> the live texture (NULL: none)
 
 // Also kept inside the guest's NVNsamplerBuilder (at +8, runtime/nvn/objects.c), which is 64 bytes: Pokémon Legends
 // Z-A builds one on the stack right below its frame record. The enums fit a byte.

@@ -566,7 +566,53 @@ static void tex_set_drop(NvnTexture *t) {
     if (tex_cap) { uint32_t h = tex_slot(t); if (tex_set[h].t == t && tex_set[h].state) { tex_set[h].state = 0; tex_n--; } }
     pthread_mutex_unlock(&tex_lock);
 }
-bool nvn_texture_exists(NvnTexture *t) { return t && tex_set_get(t) != 0; }
+bool nvn_texture_exists(NvnTexture *t) { int s = t ? tex_set_get(t) : 0; return s == 1 || s == 2; }
+
+// Destroyed textures kept allocated a while (state 3 in the set): command lists the game recorded once and submits
+// again name the NvnTexture they were recorded with, and Super Mario Odyssey finalizes and initializes its render
+// targets again (same storage, a new object) between those submissions. On the Switch a list holds GPU addresses, so
+// that is harmless there; here the old pointer was freed memory (the crash after the mode select, reading text as a
+// texture). nvn_texture_resolve turns such a pointer into the live texture on the same storage. The last GRAVE_MAX are
+// kept; older ones are freed (a list that old naming one: resolved to nothing, the draw's target skipped).
+#define GRAVE_MAX 8192
+static NvnTexture *grave[GRAVE_MAX];
+static uint32_t grave_next;
+static void grave_put(NvnTexture *t) {  // (t: out of the live set already)
+    NvnTexture *old = NULL;
+    pthread_mutex_lock(&tex_lock);
+    uint32_t h = tex_slot(t);
+    tex_set[h].t = t; tex_set[h].state = 3;
+    old = grave[grave_next % GRAVE_MAX];
+    grave[grave_next++ % GRAVE_MAX] = t;
+    if (old) { uint32_t k = tex_slot(old); if (tex_set[k].t == old) tex_set[k].state = 0; }
+    pthread_mutex_unlock(&tex_lock);
+    free(old);
+}
+static bool tex_same_storage(const NvnTexture *a, const NvnTexture *b) {
+    return a->addr == b->addr && a->width == b->width && a->height == b->height && a->format == b->format &&
+           a->target == b->target && a->depth == b->depth && a->samples == b->samples;
+}
+NvnTexture *nvn_texture_resolve(NvnTexture *t) {
+    if (!t) return NULL;
+    pthread_mutex_lock(&tex_lock);
+    int s = 0;
+    if (tex_cap) { uint32_t h = tex_slot(t); if (tex_set[h].t == t) s = tex_set[h].state; }
+    NvnTexture *r = NULL;
+    if (s == 1 || s == 2) r = t;
+    else if (s == 3 && t->addr) {
+        NvnTexture *c = t->succ;  // (the last answer, if that texture still lives)
+        if (c) { uint32_t h = tex_slot(c); if (!(tex_set[h].t == c && tex_set[h].state == 1 && tex_same_storage(c, t))) c = NULL; }
+        for (uint32_t i = 0; !c && i < tex_cap; i++)
+            if (tex_set[i].t && tex_set[i].state == 1 && tex_same_storage(tex_set[i].t, t)) c = tex_set[i].t;
+        t->succ = c;
+        r = c;
+        static int nlog;
+        if (nlog++ < 20) LOG("[nvn] a recorded list names destroyed texture %p (%ux%u fmt %#x at %llx): %s %p\n", (void *)t,
+                             t->width, t->height, t->format, (unsigned long long)t->addr, c ? "now" : "no live one on its storage", (void *)c);
+    }
+    pthread_mutex_unlock(&tex_lock);
+    return r;
+}
 uint32_t nvn_textures_count(void) { return tex_n; }
 
 NVN(nvnTextureInitialize) {
@@ -588,7 +634,8 @@ void nvn_texture_destroy(NvnTexture *t) {
     pool_entries_forget(t);
     backend_texture_destroyed(t);
     tex_set_drop(t);
-    free(t);
+    t->backend = NULL;
+    grave_put(t);  // (not freed yet: nvn_texture_resolve)
 }
 NVN(nvnTextureFinalize) {
     NvnTexture *t = HOST(NvnTexture, A(0));

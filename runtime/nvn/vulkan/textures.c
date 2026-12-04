@@ -558,6 +558,17 @@ static void live_remove(TexBackend *b) {
     b->reg = 0;
 }
 int vk_textures_live(void) { return g_nlive; }
+// A texture object that still exists (objects.c's live set) with a backend pointer of ours, or none yet. Super Mario
+// Odyssey set render targets whose objects were destroyed (the crash after the mode select). Checked before a pass uses one.
+bool renderer_texture_sane(const NvnTexture *t) {
+    // (objects.c's set of live NvnTextures: a pointer to a destroyed one is host memory reused for anything - the
+    // Odyssey case read text there. Asked first; the backend check below then only catches a broken live object)
+    extern bool nvn_texture_exists(NvnTexture *t);
+    if (!t || !nvn_texture_exists((NvnTexture *)t)) return false;
+    const TexBackend *b = t->backend;
+    if (!b) return true;
+    return b->reg >= 1 && b->reg <= g_nlive && g_live[b->reg - 1] == b;
+}
 
 static TexBackend *tex_backend(NvnTexture *t) {
     TexBackend *b = t->backend;

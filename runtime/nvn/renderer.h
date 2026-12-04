@@ -19,6 +19,7 @@ const char *renderer_stats(void);
 bool renderer_format_is_depth(uint32_t f);
 bool renderer_format_has_stencil(uint32_t f);
 void renderer_mark_gpu_owned(NvnTexture *t);
+bool renderer_texture_sane(const NvnTexture *t);  // (its backend pointer is ours: textures.c)
 void input_handle_event(const SDL_Event *e);
 void input_rumble_poll(void);
 void input_rumble_stop(void);
