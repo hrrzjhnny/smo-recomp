@@ -9016,6 +9016,8 @@ static void debug_draw(Prog *pr, CmdRec *r, bool indexed) {
     }
     if (st.rt.depth) LOG(" d%#x %p", st.rt.depth->format, (void *)st.rt.depth);
     LOG(" | zr %g %g", st.depth_range[0][0], st.depth_range[0][1]);
+    LOG(" | blend0 %u,%u,%u,%u,%u,%u,%u", st.blend[0][1], st.blend[0][2], st.blend[0][3], st.blend[0][4], st.blend[0][5], st.blend[0][6],
+        st.blend[0][7]);  // (NVN blend state of target 0: src / dst / equation colour, then alpha, as bound)
     LOG(" | vp %.0f %.0f %.0f %.0f | attrs %#x blend %#x ds %02x%02x%02x poly %02x%02x chmask %08x offset %x %g %g %g\n",
         st.viewport[0][0], st.viewport[0][1], st.viewport[0][2], st.viewport[0][3], pr->vi->attr_mask, st.color_state[0], st.ds[0],
         st.ds[1], st.ds[2], st.poly[0], st.poly[1], st.channel_mask, st.poly[3], st.poly_offset[0], st.poly_offset[1],
