@@ -9039,18 +9039,20 @@ static void debug_draw(Prog *pr, CmdRec *r, bool indexed) {
             for (int k = 0; k < 16; k++) LOG(" %.4g", v[k]);
             LOG("\n");
         }
+        static int ndata = -1;  // (LARECOMP_DEBUG_DATA_FLOATS=<n>: floats per cbuf, default 96)
+        if (ndata < 0) ndata = ENV("LARECOMP_DEBUG_DATA_FLOATS") ? atoi(ENV("LARECOMP_DEBUG_DATA_FLOATS")) : 96;
         for (int c = 0; c < 18; c++) {
             if (!((pr->fi->cbuf_mask >> c) & 1) || !st.ubuf[1][c].addr) continue;
             const float *u = (const float *)(uintptr_t)st.ubuf[1][c].addr;
             LOG("[draw]   fcb%d %llx size %u:", c, (unsigned long long)st.ubuf[1][c].addr, (unsigned)st.ubuf[1][c].size);
-            for (int k = 0; k < 96 && k * 4 < (int)st.ubuf[1][c].size; k++) LOG(" %.6g", u[k]);
+            for (int k = 0; k < ndata && k * 4 < (int)st.ubuf[1][c].size; k++) LOG(" %.6g", u[k]);
             LOG("\n");
         }
         for (int c = 0; c < 18; c++) {  // vertex cbufs (bone palettes...) and storage buffer 0
             if (!((pr->vi->cbuf_mask >> c) & 1) || c < 3 || !st.ubuf[0][c - 3].addr) continue;
             const float *u = (const float *)(uintptr_t)st.ubuf[0][c - 3].addr;
             LOG("[draw]   vcb%d %llx size %u:", c, (unsigned long long)st.ubuf[0][c - 3].addr, (unsigned)st.ubuf[0][c - 3].size);
-            for (int k = 0; k < 96 && k * 4 < (int)st.ubuf[0][c - 3].size; k++) LOG(" %.5g", u[k]);
+            for (int k = 0; k < ndata && k * 4 < (int)st.ubuf[0][c - 3].size; k++) LOG(" %.5g", u[k]);
             LOG("\n");
         }
         if (st.sbuf[0][0].addr) {
