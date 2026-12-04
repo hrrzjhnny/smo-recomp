@@ -862,11 +862,11 @@ static void tab_display(bool in_game) {
                        TR("AMD FSR 2 or NVIDIA DLAA in place of the game's own edge smoothing: they combine several frames, "
                           "so fences, railings, leaves and thin lines stay smooth and stop flickering as you move. Uses a "
                           "little GPU time. With either on, Anti-aliasing (SMAA) above isn't needed. DLAA: NVIDIA RTX GPUs, "
-                          "with nvngx_dlss.dll next to PokeV-Recomp.exe; it applies from the next start.",
+                          "with nvngx_dlss.dll next to smo.exe; it applies from the next start.",
                           "AMD FSR 2 ou NVIDIA DLAA no lugar da suavização de bordas do próprio jogo: eles combinam vários "
                           "quadros, então grades, corrimões, folhas e linhas finas ficam lisos e param de tremular quando "
                           "você anda. Usa um pouco da GPU. Com um deles ligado, o Anti-aliasing (SMAA) acima não é "
-                          "necessário. DLAA: GPUs NVIDIA RTX, com o nvngx_dlss.dll ao lado do PokeV-Recomp.exe; vale a "
+                          "necessário. DLAA: GPUs NVIDIA RTX, com o nvngx_dlss.dll ao lado do smo.exe; vale a "
                           "partir do próximo início.")))
             g_settings.taa = t;
         if (g_settings.taa == TAA_DLAA && !vk_dlaa_available())

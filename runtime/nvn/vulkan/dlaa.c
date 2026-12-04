@@ -207,7 +207,7 @@ void vk_dlaa_init(VkInstance inst, VkPhysicalDevice phys, VkDevice dev) {
         p_geti(caps, "SuperSampling.NeedsUpdatedDriver", &driver);
     }
     N.available = avail != 0;
-    LOG("[dlaa] NGX up; DLSS %s%s\n", avail ? "available" : "NOT available (is nvngx_dlss.dll next to PokeV-Recomp.exe?)",
+    LOG("[dlaa] NGX up; DLSS %s%s\n", avail ? "available" : "NOT available (is nvngx_dlss.dll next to smo.exe?)",
         driver ? "; the driver needs an update" : "");
 }
 

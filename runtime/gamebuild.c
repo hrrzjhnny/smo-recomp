@@ -141,7 +141,7 @@ static bool find_tools(Tools *t) {
     if (b > s) s = b;
     if (s) *s = 0;
 #ifdef _WIN32
-    if (!rt_resource("PokeV-Recomp.dll.a", "build/PokeV-Recomp.dll.a", t->implib, sizeof t->implib) &&
+    if (!rt_resource("smo.dll.a", "build/smo.dll.a", t->implib, sizeof t->implib) &&
         !rt_resource("lasrecomp.dll.a", "build/lasrecomp.dll.a", t->implib, sizeof t->implib)) return false;
     t->zig_rt[0] = 0;
     // (zig/rt-v2: the same runtime built for x86-64-v2, for gamelib_old_cpu)
