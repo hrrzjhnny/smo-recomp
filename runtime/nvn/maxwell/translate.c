@@ -2864,6 +2864,17 @@ static ShaderInfo *glsl_finish(Ctx *c, bool any_branch, bool dbg) {
             sp(&s, "  if (ltint[0].w > 0.0f) { vec3 g = c0.rgb; float l = dot(g, vec3(0.299f, 0.587f, 0.114f));\n"
                    "    c0.rgb = mix(g, ltint[0].rgb * pow(l, ltint[1].w) + ltint[1].rgb * l, ltint[0].w); }\n");
         if (tint) emit_recolour(&s, "c0", "vec3", "vec4");
+        {   // Float colour outputs made finite: NaN -> 0, +-inf -> +-65504 (finite values untouched, so blending is as
+            // before). Super Mario Odyssey's fog volumes (fs 72620d2200) put an occasional non-finite pixel into the
+            // scene; the auto-exposure averages the scene and adapts from its previous value, so one NaN stayed in it
+            // for good and every lit surface went white. LARECOMP_FINITE_OUTPUTS=0: as before (the shader disk cache
+            // keeps what it has: clear cache/ to compare).
+            static int finite = -1;
+            if (finite < 0) finite = !getenv("LARECOMP_FINITE_OUTPUTS") || atoi(getenv("LARECOMP_FINITE_OUTPUTS")) != 0;
+            for (int rt = 0; finite && rt < 8; rt++)
+                if (((c->omap_target >> (rt * 4)) & 0xF) && (!key || key->rt_kind[rt] == 0))
+                    sp(&s, "  c%d = mix(clamp(c%d, vec4(-65504.0f), vec4(65504.0f)), vec4(0.0f), isnan(c%d));\n", rt, rt, rt);
+        }
         if (c->omap_depth) {
             if (c->reg_used[r + 1]) sp(&s, "  gl_FragDepth = as_f(r%d);\n", r + 1);
             else sp(&s, "  gl_FragDepth = gl_FragCoord.z;\n");
