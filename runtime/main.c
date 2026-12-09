@@ -219,6 +219,8 @@ static void boot(const char *root) {
         const GameIdentity *gid = game_identity_for_dir(root);
         fs_set_save_root(game_identity_save_root(gid, save_root, sizeof save_root));
         fs_set_game_slot(gid && gid->slot ? gid->slot : "violet");
+        extern bool g_smo;
+        g_smo = gid && gid->slot && !strcmp(gid->slot, "smo");
         if (gid) LOG("[main] game: %s %s (save root: %s)\n", gid->game, gid->version, save_root);
     }
     if (!gamelib_load(root, why, sizeof why)) FATAL("%s\n", why);

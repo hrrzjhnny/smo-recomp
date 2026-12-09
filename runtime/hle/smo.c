@@ -3,6 +3,10 @@
 
 #include "../hle.h"
 
+// The game is Odyssey (runtime/main.c, from its build ID). runtime/nvn/vulkan/exec.c freezes its GPU timing counters
+// unless dynamic_res = game: its dynamic resolution otherwise thrashed 1600x900 <-> 1440x810 every ~10 frames.
+bool g_smo;
+
 // The game's heap alloc found no room (0x7000951f34): which heap, how much. The fields after the heap's start are
 // logged raw until the sead::Heap layout is pinned down (its name, size and free-space fields are among them).
 void rt_smo_alloc_fail(uint64_t heap, uint64_t size, int32_t align) {
