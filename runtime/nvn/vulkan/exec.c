@@ -1789,6 +1789,28 @@ static void vk_end_pass_at(int line) {
             renderer_flush();
             const float *f = out.ptr;
             LOG("[vk] %s 1x1 = %g %g %g %g\n", path, f[0], f[1], f[2], f[3]);
+        } else if (tb->width * tb->height <= 64 && tb->format == VK_FORMAT_B10G11R11_UFLOAT_PACK32) {
+            // (tiny R11G11B10F targets, e.g. Odyssey's 2x1 exposure/sky value: the raw floats, which a PNG can't show)
+            uint32_t n = tb->width * tb->height;
+            VkSpan out = vk_readback(n * 4);
+            VkBufferImageCopy c = {.bufferOffset = out.off, .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                                   .imageExtent = {tb->width, tb->height, 1}};
+            VkCommandBuffer cb = vk_cmd();
+            vk_full_barrier(cb);
+            rec_CmdCopyImageToBuffer(cb, tb->image, VK_IMAGE_LAYOUT_GENERAL, out.buf, 1, &c);
+            renderer_flush();
+            const uint32_t *w = out.ptr;
+            LOG("[vk] %s %ux%u r11g11b10 =", path, tb->width, tb->height);
+            for (uint32_t i = 0; i < n; i++) {
+                float v[3];
+                for (int ch = 0; ch < 3; ch++) {
+                    int sh = ch == 0 ? 0 : ch == 1 ? 11 : 22, mb = ch == 2 ? 5 : 6;
+                    uint32_t x = w[i] >> sh, m = x & ((1u << mb) - 1), e = (x >> mb) & 31;
+                    v[ch] = e == 31 ? (m ? NAN : INFINITY) : e == 0 ? ldexpf((float)m, -14 - mb) : ldexpf(1.0f + (float)m / (1 << mb), (int)e - 15);
+                }
+                LOG(" (%g %g %g)", v[0], v[1], v[2]);
+            }
+            LOG("\n");
         }
         uint32_t lys[3] = {1, pass_layers / 2, pass_layers - 1};  // layered: also layers 1, middle, last
         for (int k = 0; k < 3 && pass_layers > 1; k++) {
@@ -2013,6 +2035,17 @@ static void begin_pass_(void) {
                           .flags = pass_secondary ? VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT | (g_vk.maint7 ? VK_RENDERING_CONTENTS_INLINE_BIT_KHR : 0) : 0,
                           .colorAttachmentCount = pass_ncolor, .pColorAttachments = pass_ncolor ? ca : NULL,
                           .pDepthAttachment = has_d ? &da : NULL, .pStencilAttachment = has_s ? &sa : NULL};
+    {   // LARECOMP_WATCH_RT=<guest address hex> (debug): every pass that renders into that texture, with its frame
+        static uint64_t watch = ~0ull;
+        if (watch == ~0ull) watch = getenv("LARECOMP_WATCH_RT") ? strtoull(getenv("LARECOMP_WATCH_RT"), NULL, 16) : 0;
+        for (uint32_t i = 0; watch && i < 8 && i < (uint32_t)st.rt.ncolor; i++)
+            if (st.rt.color[i] && st.rt.color[i]->addr == watch) {
+                static int nw;
+                if (nw++ < 400)
+                    LOG("[watch] frame %llu pass %ux%u into %llx (color %u of %d, %s)\n", (unsigned long long)renderer_present_count(),
+                        minw, minh, (unsigned long long)watch, i, st.rt.ncolor, ca[i].loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR ? "clear" : "load");
+            }
+    }
     // LARECOMP_VK_LOG_PASSES=<n> (default 300 with =1): each of the first n passes before it begins - an Intel crash
     // inside vkCmdBeginRendering (issues #8, #46) ends the log on the pass the driver choked on
     static long log_passes = -1;
@@ -9003,6 +9036,39 @@ static void draw_(CmdRec *r, bool indexed) {
 #undef sw_ctx
 }
 
+// (debug) a R11G11B10F image's level 0 read back raw: NaN / inf counts, max and mean per channel. An 8-bit PNG clamps
+// what matters for lighting inputs (an over-bright or non-finite texel).
+static float r11_decode(uint32_t w, int ch) {
+    int sh = ch == 0 ? 0 : ch == 1 ? 11 : 22, mb = ch == 2 ? 5 : 6;
+    uint32_t x = w >> sh, m = x & ((1u << mb) - 1), e = (x >> mb) & 31;
+    return e == 31 ? (m ? NAN : INFINITY) : e == 0 ? ldexpf((float)m, -14 - mb) : ldexpf(1.0f + (float)m / (1 << mb), (int)e - 15);
+}
+static void debug_r11_stats(TexBackend *tb, const char *label) {
+    if (!tb || !tb->image || tb->format != VK_FORMAT_B10G11R11_UFLOAT_PACK32) return;
+    uint32_t n = tb->width * tb->height;
+    vk_end_pass();
+    VkSpan out = vk_readback((uint64_t)n * 4);
+    VkBufferImageCopy c = {.bufferOffset = out.off, .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                           .imageExtent = {tb->width, tb->height, 1}};
+    VkCommandBuffer cb = vk_cmd();
+    vk_full_barrier(cb);
+    rec_CmdCopyImageToBuffer(cb, tb->image, VK_IMAGE_LAYOUT_GENERAL, out.buf, 1, &c);
+    renderer_flush();
+    const uint32_t *w = out.ptr;
+    uint32_t nnan = 0, ninf = 0;
+    double sum[3] = {0}, mx[3] = {0};
+    for (uint32_t k = 0; k < n; k++)
+        for (int ch = 0; ch < 3; ch++) {
+            float v = r11_decode(w[k], ch);
+            if (isnan(v)) { nnan++; continue; }
+            if (isinf(v)) { ninf++; continue; }
+            sum[ch] += v;
+            if (v > mx[ch]) mx[ch] = v;
+        }
+    LOG("[draw]   %s %ux%u r11g11b10: nan %u inf %u | max %g %g %g | mean %g %g %g\n", label, tb->width, tb->height, nnan, ninf,
+        mx[0], mx[1], mx[2], sum[0] / n, sum[1] / n, sum[2] / n);
+}
+
 static void debug_draw(Prog *pr, CmdRec *r, bool indexed) {
     LOG("[draw] %s inst %llu mode %llu count %llu prog vs=%llx fs=%llx | vs cb %#x fs cb %#x | rt %d", indexed ? "e" : "a",
         (unsigned long long)(indexed ? r->x[6] : r->x[4]), (unsigned long long)r->x[0], (unsigned long long)r->x[2],
@@ -9168,6 +9234,34 @@ static void debug_draw(Prog *pr, CmdRec *r, bool indexed) {
                 LOG("[draw]   tex%d BC4 %ux%u layers %u at %llx -> %s\n", i, t->width, t->height, t->depth,
                     (unsigned long long)t->addr, path);
                 renderer_save_texture_tex((TexBackend *)b, path);
+            }
+        }
+        {   // LARECOMP_DEBUG_TEX_ADDR=<guest address hex>: that texture saved once (build/texaddr_<addr>.png), with its guest bytes' sum
+            static uint64_t want = ~0ull;
+            static bool saved_want;
+            if (want == ~0ull) want = ENV("LARECOMP_DEBUG_TEX_ADDR") ? strtoull(ENV("LARECOMP_DEBUG_TEX_ADDR"), NULL, 16) : 0;
+            if (want && t->addr == want && b && !saved_want) {
+                saved_want = true;
+                char path[96];
+                snprintf(path, sizeof path, "build/texaddr_%llx.png", (unsigned long long)want);
+                uint64_t sum = 0;
+                const uint8_t *g = (const uint8_t *)(uintptr_t)t->addr;
+                for (uint64_t k = 0; k < (uint64_t)t->width * t->height * 4 && t->format == 0x25; k++) sum += g[k];
+                LOG("[draw]   tex%d at %llx -> %s (guest byte sum %llu, gpu owned %d)\n", i, (unsigned long long)t->addr, path,
+                    (unsigned long long)sum, (int)renderer_is_gpu_owned(t));
+                renderer_save_texture_tex((TexBackend *)b, path);
+            }
+        }
+        if (t->format == 0x3f && b && t->width * t->height <= 256 * 256) {  // (small R11G11B10F inputs: raw float stats, once each)
+            static const void *seen3f[32];
+            static int nseen3f;
+            bool done = false;
+            for (int k = 0; k < nseen3f; k++) done |= seen3f[k] == (const void *)t;
+            if (!done && nseen3f < 32) {
+                seen3f[nseen3f++] = t;
+                char label[96];
+                snprintf(label, sizeof label, "tex%d at %llx", i, (unsigned long long)t->addr);
+                debug_r11_stats((TexBackend *)b, label);
             }
         }
         if (t->format == 0x1 && t->width >= 256 && t->addr) {  // (R8 atlases, e.g. a glyph cache: guest bytes vs the GPU copy)
