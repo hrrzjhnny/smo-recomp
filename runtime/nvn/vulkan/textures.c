@@ -1042,6 +1042,14 @@ void vk_tex_unpack_finish(void) {
     up_n = 0, up_bytes = 0;
 }
 
+// A static texture's data is checked 1 frame in 8 (mask 7). LARECOMP_TEX_CHECK_EVERY=1: every frame (debug: a texture the
+// game writes just before a one-time use, such as a load-time capture, is otherwise used stale for up to 7 frames).
+static uint64_t tex_check_mask(void) {
+    static int64_t m = -1;
+    if (m < 0) { const char *e = ENV("LARECOMP_TEX_CHECK_EVERY"); int n = e ? atoi(e) : 8;
+        m = n <= 1 ? 0 : n <= 2 ? 1 : n <= 4 ? 3 : 7; }
+    return (uint64_t)m;
+}
 uint64_t prof_tex_checks, prof_tex_samples, prof_tex_full, prof_tex_full_bytes, prof_tex_dyn, prof_tex_watch_skips;
 uint64_t prof_tex_watch_written, prof_tex_watch_unknown, prof_tex_watch_gpu;  // (checks the page tracking couldn't skip: why)
 static void upload_texture(NvnTexture *t, TexBackend *b) {
@@ -1050,7 +1058,7 @@ static void upload_texture(NvnTexture *t, TexBackend *b) {
     if (b->uploaded && b->checked_frame == frame) return;
     // (a prefetched one: checked at its first use after that frame, not 1 frame in 8 - the game may have written its
     // data after registering it - and a change found then doesn't make it dynamic)
-    if (b->uploaded && !b->dynamic && !b->prefetched && ((frame + ((uintptr_t)b >> 6)) & 7)) return;
+    if (b->uploaded && !b->dynamic && !b->prefetched && ((frame + ((uintptr_t)b >> 6)) & tex_check_mask())) return;
     const FormatInfo *fi = t->layout.fmt;
     if (!fi || !fi->bpb) return;
     VkFmt mf = fmt_of(t->format);
@@ -1234,7 +1242,7 @@ bool vk_tex_quiet(NvnTexture *t) {
     if (b->gpu_owned || !t->addr || t->target == 10) return true;
     if (!b->uploaded) return false;
     uint64_t frame = vk_frame_counter();
-    return b->checked_frame == frame || (!b->dynamic && !b->prefetched && ((frame + ((uintptr_t)b >> 6)) & 7));
+    return b->checked_frame == frame || (!b->dynamic && !b->prefetched && ((frame + ((uintptr_t)b >> 6)) & tex_check_mask()));
 }
 
 // (render thread, in queue order: rqueue.c IT_PREFETCH, from nvnTexturePoolRegisterTexture) A texture the game just
