@@ -2,6 +2,7 @@
 // records, so the game's own memory management and out-of-memory callbacks work as designed.
 // A command handle is the guest address of a list's first record.
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -554,8 +555,18 @@ static void call_rec(Cpu *c) {
     {   // null handles out (Super Mario Odyssey's title scene calls some - empty lists: nothing to run): the CALL's
         // readers (exec_list, the shadow workers' sw_try / sw_run) take every handle for a list's first record
         uint64_t k = 0;
-        for (uint64_t i = 0; i < r->x[0]; i++)
+        for (uint64_t i = 0; i < r->x[0]; i++) {
+            // (a small non-null handle: not one EndRecording returned - Super Mario Odyssey's playtest 2 had 0x50,
+            // skipped >3000 times by exec_list / sw_try. Which game code passes it: the first 8 callers, logged)
+            if (h[i] && cmd_ptr_bad(h[i])) {
+                static _Atomic int nlog;
+                if (atomic_fetch_add(&nlog, 1) < 8)
+                    LOG("[nvn] CallCommands handle %llu of %llu is %#llx (not a list): caller lr %llx, handles at %llx\n",
+                        (unsigned long long)i, (unsigned long long)r->x[0], (unsigned long long)h[i],
+                        (unsigned long long)c->x[30], (unsigned long long)A(2));
+            }
             if (h[i]) h[k++] = h[i];
+        }
         r->x[0] = k;
     }
     for (uint64_t i = 0; i < r->x[0]; i++) {
