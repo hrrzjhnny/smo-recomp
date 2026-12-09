@@ -12149,7 +12149,7 @@ static int sw_list_draws_at(uint64_t handle, const CmdRec **stop) {
     uint64_t p = handle;
     for (int guard = 0; guard < 100000; guard++) {
         const CmdRec *r = (const CmdRec *)(uintptr_t)p;
-        if (!r) return -1;  // (a JUMP to 0 / a null handle: Super Mario Odyssey - exec_list skips such a list)
+        if (cmd_ptr_bad(p)) { if (p) cmd_bad_log(p, "sw_list_draws_at"); return -1; }  // (a JUMP to 0 / a null handle: Super Mario Odyssey - exec_list skips such a list)
         // (as exec_list: the records' first read misses the caches. Only their headers are read here, ~100 bytes
         // apart: further ahead than exec_list, which spends longer on each)
         __builtin_prefetch((const char *)r + 1024);
@@ -12971,7 +12971,7 @@ static uint64_t sw_try(const uint64_t *h, uint64_t i, uint64_t n, int depth, uin
             if (pf && li + 1 < n) __builtin_prefetch((const void *)(uintptr_t)h[li + 1]);
             for (int g = 0; g < 100000 && draws < SW_MIN_DRAWS; g++) {
                 const CmdRec *r = (const CmdRec *)(uintptr_t)q;
-                if (!r) break;  // (a null command handle in a CALL: Super Mario Odyssey's title scene has some - an empty list)
+                if (cmd_ptr_bad(q)) { if (q) cmd_bad_log(q, "sw_try"); break; }  // (a null command handle in a CALL: Super Mario Odyssey's title scene has some - an empty list)
                 if (pf) { __builtin_prefetch((const uint8_t *)r + 256); __builtin_prefetch((const uint8_t *)r + 512); }
                 if (r->op == CMD_END) break;
                 if (r->op == CMD_JUMP) { q = r->x[0]; continue; }
@@ -13018,6 +13018,13 @@ static int sw_tail(const CmdRec *r, int depth) {  // 1: done; 0: not in this lis
 }
 
 // ================================================================== executor (renderer.m exec_list)
+void cmd_bad_log(uint64_t p, const char *where) {  // (nvn.h cmd_ptr_bad: the first 20, then every 1000th)
+    static _Atomic int n;
+    int k = atomic_fetch_add(&n, 1);
+    if (k < 20 || k % 1000 == 0)
+        LOG("[exec] command list at %#llx (%s, frame %llu): not a list - skipped (%d so far)\n", (unsigned long long)p, where,
+            (unsigned long long)renderer_present_count(), k + 1);
+}
 static void exec_list(uint64_t handle, int depth) {
     TLS_LOCALS();
 #define st_cur() st_l_
@@ -13028,7 +13035,8 @@ static void exec_list(uint64_t handle, int depth) {
     bool sw_no = false;  // (sw_tail said no in this list: not again until its targets change - a scan of the rest each draw)
     for (int guard = 0; guard < 10000000; guard++) {
         CmdRec *r = (CmdRec *)(uintptr_t)p;
-        if (!r) {  // (a null list, or a JUMP to nothing: seen in Super Mario Odyssey's title scene - nothing to run)
+        if (cmd_ptr_bad(p)) {  // (a null list, or a JUMP to nothing: seen in Super Mario Odyssey's title scene - nothing to run)
+            if (p) { cmd_bad_log(p, "exec_list"); return; }
             static int nlog;
             if (nlog++ < 10) LOG("[exec] null command list (%s, depth %d): skipped\n", guard ? "a JUMP to 0" : "handle 0", depth);
             return;

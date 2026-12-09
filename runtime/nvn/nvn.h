@@ -145,6 +145,11 @@ typedef struct {
     float f[4];         // s0..s3 of the call
     uint8_t extra[];
 } CmdRec;
+// A command-list handle / JUMP target that names no list: 0, or any address in the first 64 KB (never mapped on Windows).
+// Super Mario Odyssey hands over null handles, and once (a playtest in the Cap Kingdom, ~85 s in) 0x50: the render
+// thread faulted reading it. Callers skip such a list as an empty one; cmd_bad_log names the value once in a while.
+static inline bool cmd_ptr_bad(uint64_t p) { return p < 0x10000; }
+void cmd_bad_log(uint64_t p, const char *where);
 
 enum {
     CMD_END = 0, CMD_JUMP, CMD_CALL,
