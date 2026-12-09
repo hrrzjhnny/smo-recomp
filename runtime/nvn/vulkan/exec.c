@@ -1421,7 +1421,7 @@ const char *renderer_stats(void) {
     skip_log();
     builds_check();
     static int dumps;
-    if (dumps++ < 3) {
+    if (dumps++ < 3 || getenv("LARECOMP_LOG_OPS")) {  // (LARECOMP_LOG_OPS=1: every interval; the counts are totals)
         LOG("[vk] command counts:");
         for (int i = 0; i < CMD_COUNT; i++) if (op_counts[i]) LOG(" %d:%llu", i, (unsigned long long)op_counts[i]);
         LOG("\n");

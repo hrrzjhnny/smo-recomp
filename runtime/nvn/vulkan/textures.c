@@ -1130,6 +1130,15 @@ static void upload_texture(NvnTexture *t, TexBackend *b) {
     if (!identified_now && h != b->data_hash) b->tp = texpatch_marker(t);
     if (b->tp > 0) b->tp_gen = texpatch_generation();
     b->data_hash = h;
+    {   // LARECOMP_LOG_UPLOADS=<frame>: each upload of guest texel data from that frame on (the first 300): which
+        // textures a slow frame re-uploads
+        static long from = -2; static int n;
+        if (from == -2) from = ENV("LARECOMP_LOG_UPLOADS") ? atol(ENV("LARECOMP_LOG_UPLOADS")) : -1;
+        if (from >= 0 && frame >= (uint64_t)from && n++ < 300)
+            LOG("[tex] upload %ux%u fmt %#x lv %u at %llx (%llu bytes, frame %llu, %s, flags %#x)\n", t->width, t->height,
+                t->format, (unsigned)t->levels, (unsigned long long)t->addr, (unsigned long long)total,
+                (unsigned long long)frame, !b->uploaded ? "first" : b->dynamic ? "dynamic" : "changed", (unsigned)t->flags);
+    }
     b->uploaded = true;
     hd_init();
     if (b->hd && (b->dynamic || !hd_has(h))) {  // an HD-replaced texture the game rewrote: back to its own image
