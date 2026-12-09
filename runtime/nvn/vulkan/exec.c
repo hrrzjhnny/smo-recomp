@@ -7746,8 +7746,12 @@ static void fixed_state(FixedState *f, bool flip_x, bool flip_y, bool native, Vk
     // it in fp16, differently per shader: black slashes in foliage). LARECOMP_VK_EQUAL_TOL=1 brings back the old
     // workaround: LESS_OR_EQUAL with a few ulps of bias towards the camera, which also let walls paint over the
     // plants stuck flat on them (beach) - so it is off.
-    static int tol = -1;
-    if (tol < 0) tol = ENV("LARECOMP_VK_EQUAL_TOL") != NULL;
+    static int tol = -1;  // (Super Mario Odyssey: on unless LARECOMP_VK_EQUAL_TOL=0 or LARECOMP_SMO_PREPASS=1 - its pre-pass is skipped, see draw_)
+    if (tol < 0) {
+        extern bool g_smo;
+        const char *e = ENV("LARECOMP_VK_EQUAL_TOL"), *pp = ENV("LARECOMP_SMO_PREPASS");
+        tol = e ? atoi(e) != 0 : (g_smo && !(pp && atoi(pp) != 0));
+    }
     f->equal_tol = dop == VK_COMPARE_OP_EQUAL && tol;
     if (f->equal_tol) dop = VK_COMPARE_OP_LESS_OR_EQUAL;
     f->dop = (uint8_t)dop;
@@ -8431,8 +8435,31 @@ static void draw_(CmdRec *r, bool indexed) {
             }
         }
         for (int i = 0; i < nskip; i++) if (last_hash == skip[i]) { SKIP(SK_DEBUG_SKIP); return; }
+        {   // (debug) LARECOMP_SKIP_VS=<code address>[,...]: draws with that vertex shader skipped
+            static uint64_t svs[16];
+            static int nsvs = -1;
+            if (nsvs < 0) {
+                nsvs = 0;
+                for (const char *p = ENV("LARECOMP_SKIP_VS"); p && *p && nsvs < 16;) {
+                    svs[nsvs++] = strtoull(p, (char **)&p, 16);
+                    while (*p == ',') p++;
+                }
+            }
+            for (int i = 0; i < nsvs; i++) if (st.program->stages[0].code_addr == svs[i]) { SKIP(SK_DEBUG_SKIP); return; }
+        }
         extern bool pot_level_active(void);
         if (last_hash == 0xa2177dbb72197bd9ull && pot_level_active()) { SKIP(SK_HIDDEN); return; }
+        // Super Mario Odyssey's depth pre-pass (this depth-only fragment shader; static scenery's vertex shader
+        // 726935a000 the culprit): its depth lands in front of the scenery the G-buffer then draws with an EQUAL test,
+        // which fails there - big black wedges (Bonneton, Top-hat Tower, the Cascade Kingdom; playtest 3). Not yet
+        // known why its depth differs. Workaround: the pre-pass skipped, and Odyssey's EQUAL tests made LESS_OR_EQUAL
+        // with a small bias (fixed_state: equal_tol). LARECOMP_SMO_PREPASS=1: drawn as the game asks.
+        {
+            extern bool g_smo;
+            static int keep = -1;
+            if (keep < 0) keep = ENV("LARECOMP_SMO_PREPASS") && atoi(ENV("LARECOMP_SMO_PREPASS")) != 0;
+            if (g_smo && !keep && last_hash == 0x605cbb429643e859ull) { SKIP(SK_HIDDEN); return; }
+        }
         if (g_debug_frame && getenv("LARECOMP_LOG_FSHASH")) LOG("[fshash] fs=%llx hash %016llx\n", (unsigned long long)fs, (unsigned long long)last_hash);
         g_cur_fs_hash = last_hash;
 #undef last_fs
