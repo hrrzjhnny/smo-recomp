@@ -8458,7 +8458,9 @@ static void draw_(CmdRec *r, bool indexed) {
             extern bool g_smo;
             static int keep = -1;
             if (keep < 0) keep = ENV("LARECOMP_SMO_PREPASS") && atoi(ENV("LARECOMP_SMO_PREPASS")) != 0;
-            if (g_smo && !keep && last_hash == 0x605cbb429643e859ull) { SKIP(SK_HIDDEN); return; }
+            // (only with colour targets bound - the G-buffer's pre-pass: the same shader draws the shadow maps' casters
+            // into depth-only targets, and skipping those took shadows away - the pause menu's draws, all of them)
+            if (g_smo && !keep && last_hash == 0x605cbb429643e859ull && st.rt.ncolor > 0) { SKIP(SK_HIDDEN); return; }
         }
         if (g_debug_frame && getenv("LARECOMP_LOG_FSHASH")) LOG("[fshash] fs=%llx hash %016llx\n", (unsigned long long)fs, (unsigned long long)last_hash);
         g_cur_fs_hash = last_hash;
