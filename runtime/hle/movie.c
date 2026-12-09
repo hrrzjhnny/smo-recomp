@@ -669,7 +669,20 @@ static void dec_acquire_input(Cpu *c) {
     // backpressure; and after the end of stream nothing more, as a hardware decoder: each end-of-stream input
     // answered with its own end-of-stream output had Super Mario Odyssey's player post "movie ended" over and over
     // (it sends one with every input buffer it holds, and polls on)
-    if (out_free < 2 || d->npending || d->input_eos) { pthread_mutex_unlock(&d->lock); c->x[0] = 1; return; }
+    if (out_free < 2 || d->npending || d->input_eos) {
+        // Decoded frames waiting while the game asks for input: its output event can be lost (Super Mario Odyssey's
+        // Cap Throw tutorial movie, now and then: 6 frames ready, no AcquireOutput ever, the game polling this ~10M
+        // times a second - a frozen game). Raised again (an event is a flag: a repeat costs nothing).
+        bool ready = d->nready > 0;
+        pthread_mutex_unlock(&d->lock);
+        if (ready) {
+            static int nlog;
+            if (nlog++ < 4) LOG("[movie] %s: input refused with %d outputs ready: output event raised again\n", d->video ? "video" : "audio", d->nready);
+            dec_signal(c, d, 1);
+        }
+        c->x[0] = 1;
+        return;
+    }
     int idx = -1, free_n = 0;
     for (int i = 0; i < NIN; i++)
         if (!d->in_busy[i]) { if (idx < 0) idx = i; else free_n++; }
