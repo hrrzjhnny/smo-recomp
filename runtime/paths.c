@@ -436,8 +436,8 @@ bool rt_game_files_foreign(const char *game_dir, char *what, size_t n) {
     char main_path[1100];
     uint8_t id[8];
     snprintf(main_path, sizeof main_path, "%s" SEP "exefs" SEP "main", game_dir);
-    const GameIdentity *g = game_identity_read(main_path, id) ? game_identity_find(id) : NULL;
-    if (!g || g->supported) return false;
+    const GameIdentity *g = game_identity_read(main_path, id) ? game_identity_foreign(id) : NULL;
+    if (!g) return false;
     if (what && n) snprintf(what, n, "%s %s", g->game, g->version);
     return true;
 }
@@ -447,10 +447,10 @@ bool rt_remove_game_files(const char *game_dir) {
         fprintf(stderr, "[paths] refusing to delete game files in %s (not <data root>/extracted)\n", game_dir);
         return false;
     }
-    // Another recomp's game files (Legends: Arceus, Z-A, Link's Awakening: runtime/game_identity.h) are never ours to
+    // Another recomp's game files (Pokémon, Link's Awakening: game_identity.h FOREIGN_GAME_IDENTITIES) are never ours to
     // delete: they only get here when the data root is that app's folder (LARECOMP_DATA_ROOT, a data_root.txt, or
     // started from inside it - dev mode), and setting up or "Delete the game files" would wipe them (issue #1).
-    // Pokémon Violet's own files and unknown builds (an interrupted or wrong-version setup's) are removed as before.
+    // Odyssey's own files (1.3.0, or 1.0.0 without its update) and unknown builds are removed as before.
     char what[160];
     if (rt_game_files_foreign(game_dir, what, sizeof what)) {
         fprintf(stderr, "[paths] refusing to delete game files in %s: they are %s's, another app's\n", game_dir, what);

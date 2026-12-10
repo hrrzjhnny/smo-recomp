@@ -110,10 +110,10 @@ with tempfile.TemporaryDirectory() as directory:
     pla_now = {k: v for k, v in snapshot(share).items() if k.startswith('plarecomp')}
     assert pla_now == {k: v for k, v in before.items() if k.startswith('plarecomp')}, 'plarecomp changed (dev mode)'
 
-    # In SMO-Recomp's own data root: another app's files refused; Violet's own and unknown builds removed as before
+    # In SMO-Recomp's own data root: another app's files (Arceus, Violet) refused; unknown builds removed as before
     VIOLET_MAIN = b'NSO0' + bytes(0x3c) + bytes.fromhex('709bfd6611529864') + bytes(0x38)
     UNKNOWN_MAIN = b'NSO0' + bytes(0x3c) + bytes.fromhex('0123456789abcdef') + bytes(0x38)
-    for main, foreign in ((ARCEUS_MAIN, True), (VIOLET_MAIN, False), (UNKNOWN_MAIN, False)):
+    for main, foreign in ((ARCEUS_MAIN, True), (VIOLET_MAIN, True), (UNKNOWN_MAIN, False)):
         game = want / 'extracted'
         (game / 'exefs').mkdir(parents=True, exist_ok=True)
         (game / 'exefs/main').write_bytes(main)

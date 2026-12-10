@@ -30,6 +30,25 @@ static const GameIdentity GAME_IDENTITIES[] = {
     {{0x3c, 0xa1, 0x2d, 0xfa, 0xaf, 0x9c, 0x82, 0xda}, "Super Mario Odyssey", "1.0.0 (needs the 1.3.0 update)", false, NULL, NULL},
 };
 
+// Other recomps' games (by their build IDs): never SMO-Recomp's to run, and never its to delete - the data root is
+// only ever such an app's folder by mistake (LARECOMP_DATA_ROOT, a data_root.txt, or started from inside it: dev
+// mode), and setting up or "Delete the game files" there would wipe that app's files (runtime/paths.c
+// rt_game_files_foreign). Not in GAME_IDENTITIES: the start screen calls them an unknown build like any other.
+static const GameIdentity FOREIGN_GAME_IDENTITIES[] = {
+    {{0x70, 0x9b, 0xfd, 0x66, 0x11, 0x52, 0x98, 0x64}, "Pok\xc3\xa9mon Violet", "4.0.0", false, NULL, NULL},
+    {{0x42, 0x1c, 0x54, 0x11, 0xb4, 0x87, 0xeb, 0x4d}, "Pok\xc3\xa9mon Scarlet", "4.0.0", false, NULL, NULL},
+    {{0xae, 0xe8, 0xf1, 0x50, 0xdd, 0xa1, 0xb5, 0xa8}, "Pok\xc3\xa9mon Legends: Arceus", "1.1.1", false, NULL, NULL},
+    {{0x72, 0x22, 0xe1, 0x3e, 0xcf, 0x6a, 0xdb, 0x32}, "Pok\xc3\xa9mon Legends: Z-A", "1.0.0", false, NULL, NULL},
+    {{0x8a, 0x1c, 0x86, 0xc4, 0x37, 0x39, 0x4b, 0x69}, "Pok\xc3\xa9mon Legends: Z-A", "2.0.0", false, NULL, NULL},
+    {{0xb1, 0xf1, 0x2f, 0xd9, 0x19, 0xea, 0xe8, 0x6a}, "Pok\xc3\xa9mon Legends: Z-A", "2.0.2", false, NULL, NULL},
+    {{0xae, 0x16, 0xf7, 0x1e, 0x00, 0x2a, 0xf8, 0xcb}, "The Legend of Zelda: Link's Awakening", "1.0.0", false, NULL, NULL},
+};
+static inline const GameIdentity *game_identity_foreign(const uint8_t id[8]) {
+    for (size_t i = 0; i < sizeof FOREIGN_GAME_IDENTITIES / sizeof *FOREIGN_GAME_IDENTITIES; i++)
+        if (!memcmp(id, FOREIGN_GAME_IDENTITIES[i].id, 8)) return &FOREIGN_GAME_IDENTITIES[i];
+    return NULL;
+}
+
 // The known build an ID is (supported or not); NULL = unknown
 static inline const GameIdentity *game_identity_find(const uint8_t id[8]) {
     for (size_t i = 0; i < sizeof GAME_IDENTITIES / sizeof *GAME_IDENTITIES; i++)
