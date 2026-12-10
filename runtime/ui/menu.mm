@@ -529,8 +529,7 @@ static void tab_display(bool in_game) {
     // Rows of engine features that don't work in Super Mario Odyssey yet, hidden until they do (the code stays):
     // internal resolution (a render scale other than 1 draws its scene into a corner of the frame: runs s133 / s20,
     // 2026-12-09 - Odyssey renders its own 1600 x 900, upscaled to the window), shadow resolution / sharpness (the same
-    // scaling), ambient occlusion, indirect light and the water effects (they never find Odyssey's lighting pass: no
-    // [gtao] lines), and FSR 2 / DLAA (they replace Pokémon Z-A's own temporal pass, not Odyssey's).
+    // scaling), and FSR 2 / DLAA (they replace Pokémon Z-A's own temporal pass, not Odyssey's).
 #define SMO_UNSUPPORTED_ROWS 0
 #if SMO_UNSUPPORTED_ROWS  // (not working in Super Mario Odyssey yet: see the define above)
     // display order -> RES_* (the ini / enum order predates the menu order)
@@ -661,84 +660,6 @@ static void tab_display(bool in_game) {
                       "interna. Auto: só depois da ampliação do upscaler, como antes. Desligada: nunca. Baixa / Média / "
                       "Alta: sempre, mais forte a cada passo."));
     }
-#endif
-#if SMO_UNSUPPORTED_ROWS  // (not working in Super Mario Odyssey yet: see the define above)
-    {   // GTAO (vulkan/exec.c gtao_*): Pokémon Z-A has no ambient occlusion of its own
-        const char *ao[] = {TR("Off", "Desligado"), TR("Low", "Baixa"), TR("Medium", "Média"), TR("High", "Alta")};
-        opt_choice(TR("Ambient occlusion", "Oclusão ambiente"), &g_settings.gtao, ao, 4, 0,
-                   TR("Soft shadows where things meet: the base of walls and lamp posts, under bushes and characters, in "
-                      "corners (GTAO). Higher: smoother, at more GPU time (about 1-2 ms at 1.5x). Changes at once.",
-                      "Sombras suaves onde as coisas se encontram: a base de paredes e postes, sob arbustos e personagens, "
-                      "nos cantos (GTAO). Maior: mais suave, por mais tempo da GPU (cerca de 1-2 ms em 1.5x). Muda na hora."));
-        static const int pct[] = {25, 50, 75, 100};
-        const char *ps[] = {"25%", "50%", "75%", "100%"};
-        int pi = 3;
-        for (int i = 0; i < 4; i++) if (pct[i] == g_settings.gtao_strength) pi = i;
-        if (g_settings.gtao == 0) opt_disable_next();
-        if (opt_choice(TR("Ambient occlusion strength", "Intensidade da oclusão ambiente"), &pi, ps, 4, 3,
-                       TR("How dark those soft shadows get: 100% the default, lower for a subtler look. The same GPU time "
-                          "at any strength. Changes at once.",
-                          "O quão escuras essas sombras suaves ficam: 100% o padrão, menos para um visual mais sutil. O "
-                          "mesmo tempo da GPU em qualquer intensidade. Muda na hora.")))
-            g_settings.gtao_strength = pct[pi];
-    }
-    {   // indirect light (vulkan/exec.c ssgi_apply): one bounce of the game's light from what is on screen
-        const char *gi[] = {TR("Off", "Desligada"), TR("Low", "Baixa"), TR("Medium", "Média"), TR("High", "Alta")};
-        opt_choice(TR("Indirect light", "Luz indireta"), &g_settings.ssgi, gi, 4, 0,
-                   TR("Light bouncing off what is on screen (screen-space global illumination): sunlit ground and walls "
-                      "light up shaded corners, characters and walls nearby in their own colour. Strongest in shade and "
-                      "near colourful walls. Higher: smoother, at more GPU time (about 0.5 ms). Changes at once.",
-                      "Luz refletida pelo que está na tela (iluminação global em espaço de tela): chão e paredes ao sol "
-                      "iluminam cantos na sombra, personagens e paredes próximas com a sua cor. Mais forte na sombra e "
-                      "perto de paredes coloridas. Maior: mais suave, por mais tempo da GPU (cerca de 0,5 ms). Muda na hora."));
-        static const int gp[] = {50, 100, 150, 200, 300};
-        const char *gps[] = {"50%", "100%", "150%", "200%", "300%"};
-        int gpi = 1;
-        for (int i = 0; i < 5; i++) if (gp[i] == g_settings.ssgi_strength) gpi = i;
-        if (g_settings.ssgi == 0) opt_disable_next();
-        if (opt_choice(TR("Indirect light strength", "Intensidade da luz indireta"), &gpi, gps, 5, 1,
-                       TR("How much light bounces: 100% one physical bounce, more for a brighter, more colourful look. "
-                          "The same GPU time at any strength. Changes at once.",
-                          "Quanta luz é refletida: 100% um reflexo físico, mais para um visual mais claro e colorido. O "
-                          "mesmo tempo da GPU em qualquer intensidade. Muda na hora.")))
-            g_settings.ssgi_strength = gp[gpi];
-    }
-    opt_toggle(TR("Water reflections", "Reflexos na água"), &g_settings.water_ssr, false,  // (vulkan/exec.c water_apply)
-               TR("Fountains, ponds and the sea mirror the buildings, characters and sky around them, with gentle "
-                  "moving ripples; where the picture has nothing to mirror, the game's own sky reflection. Most visible "
-                  "at low angles. Changes at once.",
-                  "Fontes, lagos e o mar refletem os prédios, personagens e o céu ao redor, com ondulações suaves; onde "
-                  "a imagem não tem o que refletir, o reflexo do céu do próprio jogo. Mais visível em ângulos baixos. "
-                  "Muda na hora."));
-    if (g_settings.water_ssr) {  // (vulkan/exec.c water_mode)
-        const char *wms[3] = {TR("Screen search", "Busca na tela"), TR("Mirrored picture", "Imagem espelhada"),
-                              TR("Mirrored scene", "Cena espelhada")};
-        opt_choice(TR("Reflection method", "Método de reflexo"), &g_settings.water_mode, wms, 3, 0,
-                   TR("Screen search: follows each ray through the picture. Mirrored picture: flips the picture in the "
-                      "water, sharper and steadier, showing only what is on screen. Mirrored scene: draws the scene "
-                      "again from below the water, so it also shows the undersides of bridges and the backs of things; "
-                      "costs the most, and lamps light it less. Changes at once.",
-                      "Busca na tela: segue cada raio pela imagem. Imagem espelhada: inverte a imagem na água, mais "
-                      "nítida e estável, mostrando só o que está na tela. Cena espelhada: desenha a cena de novo por "
-                      "baixo da água, mostrando também a parte de baixo das pontes e o lado de trás das coisas; é a "
-                      "mais pesada, e os postes a iluminam menos. Muda na hora."));
-    }
-    // (the same pass as the reflections: vulkan/exec.c water_apply_pending, shaders.c water_ssr.frag)
-    opt_toggle(TR("Water depth", "Profundidade da água"), &g_settings.water_depth, false,
-               TR("Deeper water looks darker and bluer, from how deep it really is at each point: clear at the edges, "
-                  "murkier in the middle of a pool or river. Changes at once.",
-                  "Água mais funda fica mais escura e azulada, conforme a profundidade real em cada ponto: clara nas "
-                  "bordas, mais turva no meio de uma fonte ou rio. Muda na hora."));
-    opt_toggle(TR("Water caustics", "Cáusticas na água"), &g_settings.water_caustics, false,
-               TR("Moving patterns of light on the floor under the water, as sunlight is bent by the ripples. Brightest "
-                  "in shallow, well-lit water. Changes at once.",
-                  "Padrões de luz em movimento no fundo, sob a água, como a luz do sol desviada pelas ondulações. Mais "
-                  "fortes em água rasa e bem iluminada. Muda na hora."));
-    opt_toggle(TR("Vivid water", "Água vívida"), &g_settings.water_vivid, false,
-               TR("A stylized look: water a little more turquoise and slightly glowing, so it stays bright and easy to "
-                  "read in dark places. Off: the game's own colours. Changes at once.",
-                  "Um visual estilizado: a água um pouco mais turquesa e levemente brilhante, para continuar clara e "
-                  "fácil de ver em lugares escuros. Desligado: as cores do próprio jogo. Muda na hora."));
 #endif
 #ifndef __APPLE__
 #if SMO_UNSUPPORTED_ROWS  // (not working in Super Mario Odyssey yet: see the define above)
@@ -1311,7 +1232,8 @@ static void perfmon_draw(const ImVec2 &display, float scale) {
                      s.scaler == 2 ? "AMD FSR 1" :
                      s.scaler == 4 ? TR("downscale", "redução") :
                      s.scaler == 1 ? TR("bilinear", "bilinear") : TR("none (1:1)", "nenhuma (1:1)"));
-            snprintf(v[4], sizeof v[4], "%s", g_settings.fps60 ? "60 FPS" : "30 FPS");
+            extern int g_out_present_interval;  // (objects.c present_pace: the game's own, 1 = 60 fps)
+            snprintf(v[4], sizeof v[4], "%s", g_out_present_interval > 1 ? "30 FPS" : "60 FPS");
             snprintf(v[5], sizeof v[5], "%s", g_settings.present_fifo ? "VSync" : TR("Low latency", "Baixa latência"));
 
             const char *labels[6] = {

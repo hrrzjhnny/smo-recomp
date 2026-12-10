@@ -115,18 +115,6 @@ int bind_label_family(void) {
     return any ? input_family_of_type(t) : 0;
 }
 
-// What "Auto" button icons stand for right now (PROMPTS_*, never AUTO), by the same rule runtime/hle/pl.c
-// pl_prompt_set uses at boot: a Steam Deck (unless a PlayStation pad is on it) its own; no controller the keyboard's;
-// else the controller's family. (The menus' "Auto (...)" names this.)
-int bind_prompts_auto(void) {
-    extern int settings_on_steam_deck(void);  // runtime/settings.c
-    bool pad = SDL_HasGamepad();
-    int fam = pad ? bind_label_family() : 0;
-    if (settings_on_steam_deck() && fam != 2) return PROMPTS_STEAMDECK;
-    if (!pad) return PROMPTS_KEYBOARD;
-    return fam == 1 ? PROMPTS_XBOX : fam == 2 ? PROMPTS_PLAYSTATION : PROMPTS_NINTENDO;
-}
-
 static void result(int kind, int dev, int slot, int other);
 
 void bind_reset(int dev) {
@@ -144,8 +132,6 @@ bool bind_is_default_slot(int dev, int slot) {
     return dev == BIND_DEV_PAD ? g_bind_pad[slot] == k_def_pad[slot] : g_bind_key[slot] == k_def_key[slot];
 }
 
-int bind_prompt_host(int slot) { return slot >= 0 && slot < BIND_PAD_COUNT ? g_bind_pad[slot] : -1; }
-int bind_pad_default(int slot) { return slot >= 0 && slot < BIND_PAD_COUNT ? k_def_pad[slot] : -1; }
 
 // ------------------------------------------------------------------ capture
 static _Atomic int cap_dev = -1, cap_slot = -1;

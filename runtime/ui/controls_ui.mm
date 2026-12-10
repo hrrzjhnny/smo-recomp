@@ -15,7 +15,6 @@
 extern "C" {
 #include "../input_bind.h"
 #include "../settings.h"
-void launcher_prompts_refresh(void);  // runtime/ui/launcher.mm
 int input_pad_family(void);              // runtime/hle/input.c
 int settings_on_steam_deck(void);        // runtime/settings.c
 SDL_JoystickID input_active_pad(void);   // runtime/hle/input.c: the controller the game reads (0: none yet)
@@ -211,10 +210,7 @@ static void watch_results(int fam, char *msg, size_t cap) {
     if (kind == 2)
         snprintf(msg, cap, "%s moved to %s (swapped).", bind_input_name(rother),
                  rdev == BIND_DEV_PAD ? bind_pad_label(g_bind_pad[rother], fam) : bind_key_label(g_bind_key[rother]));
-    if (kind == 1 || kind == 2 || kind == 5) {
-        settings_save();
-        launcher_prompts_refresh();  // (the game's button icons drawn again for the new bindings: runtime/ui/launcher.mm)
-    }
+    if (kind == 1 || kind == 2 || kind == 5) settings_save();
 }
 
 static bool nav_on_item(void) { return ImGui::IsItemFocused() && ImGui::GetCurrentContext()->NavCursorVisible; }
@@ -370,16 +366,6 @@ extern "C" void controls_tab_draw(float scale) {
                        TR("How strong the vibration is.", "A força da vibração."), false))
             g_settings.rumble_strength = (i + 1) * 25;
         opt_indent(-1);
-    }
-    {
-        char autol[64];  // (what Auto stands for now: bind_prompts_auto, the same rule as runtime/hle/pl.c)
-        const char *names[] = {autol, "Nintendo", "Xbox", "PlayStation", TR("Keyboard", "Teclado"), "Steam Deck"};
-        snprintf(autol, sizeof autol, "Auto (%s)", names[bind_prompts_auto()]);
-        opt_choice(TR("Button icons", "Ícones dos botões"), &g_settings.prompts, names, 6, PROMPTS_AUTO,
-                   TR("The button icons the game shows. Auto: the connected controller's (the keyboard's with none). "
-                      "Applies from the next start.",
-                      "Os ícones de botões que o jogo mostra. Auto: os do controle conectado (os do teclado se não houver "
-                      "controle). Vale a partir do próximo início."));
     }
     {
         const char *const names[] = {TR("Game layout", "Layout do jogo"), TR("Controller convention", "Padrão do controle")};

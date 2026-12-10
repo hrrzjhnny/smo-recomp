@@ -45,7 +45,6 @@ extern "C" {
 #include "romfs_build.h"
 #include "settings.h"
 #include "input_bind.h"
-#include "xbox_attack_layout.h"
 bool controls_ui_took_back(void);  // ui/controls_ui.mm: B went back a step on Configure inputs
 void input_mouse_release(SDL_Window *w);   // runtime/hle/input.c
 void ui_window_init(void);
@@ -601,140 +600,6 @@ static bool import_packages(const std::vector<std::string> &pkgs, const std::str
     return true;
 }
 
-// Pokémon Z-A's button icons redrawn for the keyboard and the controllers (textures/prompts/<style>/, the one
-// runtime/hle/pl.c picks at boot) from the player's own game files by zaprompts (tools/za/prompt_textures.py frozen,
-// with ooz: GPLv3, a program of its own - third_party/ooz/README.ZARecomp.md). Each icon names the key or button bound
-// to its input, so they are made for one set of bindings: textures/prompts/.made holds the stamp they were made for
-// (PROMPTS_VERSION + a hash of the bindings), and they are made again when it differs - at the setup (waited for: the
-// first boot has them), at a boot (runtime/main.c: a set-up copy skips this screen) and right after a rebind in the
-// Controls tab (both in the background: from the next start). zaprompts --install draws them into textures/prompts.new
-// and swaps that in whole itself (a game never sees half a set). Up to 3 tries per stamp (textures/prompts.tried):
-// failing leaves the game's own icons. Log: textures/prompts.log.
-#define PROMPTS_VERSION "4-xbox1"
-static std::atomic<bool> g_prompts_busy{false};
-static PlatProc g_prompts_proc;  // (the one left running: a newer rebind ends it and starts over)
-static std::string prompts_stamp(void) {
-    uint64_t h = 0xcbf29ce484222325ull;
-    auto mix = [&](const void *p, size_t n) {
-        for (size_t i = 0; i < n; i++) h = (h ^ ((const uint8_t *)p)[i]) * 0x100000001b3ull;
-    };
-    mix(g_bind_pad, sizeof g_bind_pad);
-    mix(g_bind_key, sizeof g_bind_key);
-    // An imported/replaced game must regenerate its private resources too, even
-    // when bindings did not change. Runtime still verifies the actual source bytes.
-    for (const char *name : {"/romfs.bin", "/exefs/main"}) {
-        struct stat sb;
-        uint64_t identity[2] = {0, 0};
-        if (!stat((g_root + name).c_str(), &sb)) identity[0] = sb.st_size, identity[1] = sb.st_mtime;
-        mix(identity, sizeof identity);
-    }
-    uint8_t build_id[32] = {0};  // NSO build ID: updates with preserved size/mtime must not reuse old assets
-    if (FILE *f = fopen((g_root + "/exefs/main").c_str(), "rb")) {
-        if (!fseek(f, 0x40, SEEK_SET)) fread(build_id, 1, sizeof build_id, f);
-        fclose(f);
-    }
-    mix(build_id, sizeof build_id);
-    char s[48];
-    snprintf(s, sizeof s, "%s-%016llx", PROMPTS_VERSION, (unsigned long long)h);
-    return s;
-}
-// a marker file holding this stamp, and (textures/prompts.tried: "<stamp> <tries>") its count
-static bool prompts_marked(const char *path, int *tries = NULL) {
-    FILE *f = fopen(path, "rb");
-    if (!f) return false;
-    char v[48] = "";
-    int n = 0;
-    bool ok = fscanf(f, "%47s %d", v, &n) >= (tries ? 2 : 1) && prompts_stamp() == v;
-    fclose(f);
-    if (tries) *tries = ok ? n : 0;
-    return ok;
-}
-// A negative preparation is remembered only for this game/helper stamp. An
-// unsupported layout must not make every launch redraw all controller icons.
-static bool xbox_layout_wanted(void) {
-    int ready = 0;
-    if (!prompts_marked(XBOX_ATTACK_STATUS, &ready)) return true;
-    if (!ready) return false;
-    if (ready != 1) return true;
-    uint8_t bytes[XBOX_ATTACK_METADATA_SIZE];
-    XboxAttackResource xr;
-    FILE *f = fopen(XBOX_ATTACK_METADATA, "rb");
-    if (!f) return true;
-    bool ok = fread(bytes, 1, sizeof bytes, f) == sizeof bytes && fgetc(f) == EOF && !ferror(f) &&
-              xbox_attack_resource(bytes, sizeof bytes, &xr);
-    fclose(f);
-    struct stat sb;
-    return !ok || stat(XBOX_ATTACK_HOST, &sb) || (uint64_t)sb.st_size != xr.arc_size;
-}
-// (3 tries: a game closed before zaprompts is done may end it with the process)
-static bool prompts_wanted(void) {
-    char tool[1100];
-    int tries = 0;
-    prompts_marked("textures/prompts.tried", &tries);
-    return rt_resource("zaprompts/zaprompts" PLAT_EXE_SUFFIX, "build/helper/zaprompts/zaprompts" PLAT_EXE_SUFFIX, tool, sizeof tool) &&
-           file_exists(g_root + "/romfs.bin") && !prompts_marked("textures/prompts/.made") && tries < 3;
-}
-// wait: until made (the setup), else started and left running (a boot, a rebind)
-static bool make_prompts(bool wait) {
-    char tool[1100];
-    if (g_prompts_busy.exchange(true)) return false;
-    if (!rt_resource("zaprompts/zaprompts" PLAT_EXE_SUFFIX, "build/helper/zaprompts/zaprompts" PLAT_EXE_SUFFIX, tool, sizeof tool)) {
-        g_prompts_busy = false;
-        return false;
-    }
-    if (g_prompts_proc && plat_proc_wait(g_prompts_proc, false) < 0) plat_proc_kill(g_prompts_proc);  // (made for old bindings)
-    g_prompts_proc = 0;
-    mkdir("textures", 0755);
-    std::string stamp = prompts_stamp();
-    int tries = 0;
-    prompts_marked("textures/prompts.tried", &tries);
-    if (FILE *f = fopen("textures/prompts.tried", "wb")) fprintf(f, "%s %d", stamp.c_str(), tries + 1), fclose(f);
-    std::string romfs = g_root + "/romfs.bin";
-    const char *ini = getenv("LARECOMP_SETTINGS");  // (as runtime/settings.c: the bindings the icons name)
-    if (!ini || !*ini) ini = "larecomp.ini";
-    const char *argv[] = {tool, "--romfs", romfs.c_str(), "--settings", ini, "--mods", "mods", "--out", "textures/prompts",
-                          "--install", stamp.c_str(), NULL};
-    PlatProc p = plat_spawn(argv, "textures/prompts.log", false);
-    if (!wait || !p) {
-        fprintf(stderr, "[launcher] button icons: %s\n", p ? "being made (zaprompts, textures/prompts.log)" : "zaprompts didn't start");
-        g_prompts_proc = p;
-        g_prompts_busy = false;
-        return p != 0;
-    }
-    int r = plat_proc_wait(p, true);
-    fprintf(stderr, "[launcher] button icons: %s (zaprompts exit %d; textures/prompts.log)\n", r == 0 ? "made" : "not made", r);
-    g_prompts_busy = false;
-    return r == 0;
-}
-// The Xbox battle layout (only with its option on): zaprompts takes the one battle archive out of the game into
-// mods/_XboxAttackLayout before the game mounts the RomFS. Only that archive, not the icons: a second or two.
-static void xbox_layout_before_play(void) {
-    if (!g_settings.xbox_attack_layout || !xbox_layout_wanted()) return;
-    char tool[1100];
-    if (!rt_resource("zaprompts/zaprompts" PLAT_EXE_SUFFIX, "build/helper/zaprompts/zaprompts" PLAT_EXE_SUFFIX, tool, sizeof tool) ||
-        !file_exists(g_root + "/romfs.bin"))
-        return;
-    mkdir("textures", 0755);
-    std::string stamp = prompts_stamp(), romfs = g_root + "/romfs.bin";
-    const char *argv[] = {tool, "--romfs", romfs.c_str(), "--mods", "mods", "--install", stamp.c_str(),
-                          "--xbox-attack-layout-only", NULL};
-    PlatProc p = plat_spawn(argv, "textures/xbox-layout.log", false);
-    int r = p ? plat_proc_wait(p, true) : -1;
-    fprintf(stderr, "[launcher] Xbox battle layout: %s (zaprompts exit %d; textures/xbox-layout.log)\n",
-            r == 0 ? "prepared" : "not prepared", r);
-}
-// runtime/main.c, a set-up copy booting straight into the game: the icons made in the background if they never were,
-// or were made for other bindings
-extern "C" void launcher_prompts_kick(const char *root) {
-    g_root = root;
-    settings_load();  // (the bindings: the boot loads them later, runtime/main.c boot)
-    xbox_layout_before_play();
-    if (prompts_wanted()) make_prompts(false);
-}
-// runtime/ui/controls_ui.mm, a binding changed (larecomp.ini saved): the icons made again for it, from the next start
-extern "C" void launcher_prompts_refresh(void) {
-    if (!g_root.empty() && prompts_wanted()) make_prompts(false);
-}
 
 // progress (the overlay's bar): the romfs copy, then the image build - each about the size of romfs/ (g_done, g_total)
 // The bar: copying and the data image are the first tenth, building the game code (runtime/gamebuild.c) the rest
@@ -894,10 +759,6 @@ static void *extract_thread(void *) {
 check:
     {
         std::string why = check_game_files(g_root);
-        if (why.empty() && prompts_wanted()) {
-            set_job("Drawing the button icons for your controller...");
-            make_prompts(true);
-        }
         if (why.empty()) set_job("Game files ready.");
         else set_failure(why.find("version") != std::string::npos ? FAIL_VERSION : FAIL_MISSING);
     }
@@ -1732,14 +1593,12 @@ static bool video_prompt(float s) {
         ImGui::Spacing();
         ImGui::TextDisabled("%s (%s %s)", r->gpu, TR("profile", "perfil"), video_profile_name(r->profile, g_pt));
         ImGui::Spacing();
-        auto fps_text = [](bool fps60, bool lock) {
-            return !fps60 ? "30 fps" : lock ? TR("60 fps (stays at 60)", "60 fps (sem cair para 30)")
-                                            : TR("60 fps (drops to 30 when needed)", "60 fps (cai para 30 quando preciso)");
-        };
+        auto filt = [](bool hi) { return hi ? TR("texture filtering High", "filtragem de texturas Alta")
+                                            : TR("texture filtering Standard", "filtragem de texturas Padrão"); };
         ImGui::Text("%s  %s %s, %s", TR("Recommended:", "Recomendado:"), TR("resolution", "resolução"), res_label(r->res_mode),
-                    fps_text(r->fps60, r->fps60));
+                    filt(r->aniso16));
         ImGui::TextDisabled("%s  %s %s, %s", TR("Now:", "Agora:"), TR("resolution", "resolução"), res_label(g_settings.res_mode),
-                            fps_text(g_settings.fps60, g_settings.fps60_lock));
+                            filt(g_settings.aniso16));
         ImGui::Spacing();
         ImGui::TextDisabled("%s", TR("You can change this any time in Settings.", "Dá para mudar quando quiser em Configurações."));
         ImGui::PopTextWrapPos();
@@ -1985,7 +1844,6 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
 
     std::string status = check_game_files(g_root);
-    if (status.empty() && prompts_wanted()) make_prompts(false);  // (set up before the icons existed: made now, aside)
     g_tab = TAB_PLAY, g_focus_play = true, g_changing_folder = false;
     g_mods_changed = true, g_save_scanned = false;
     bool play = false;
@@ -3379,7 +3237,6 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
     updater_shutdown();
     if (root && root_cap) snprintf(root, root_cap, "%s", g_root.c_str());
     settings_save();
-    xbox_layout_before_play();
     if (g_settings.fullscreen && !getenv("LARECOMP_WINDOW") && !getenv("LARECOMP_HIDDEN")) SDL_SetWindowFullscreen(win, true);
 #ifdef __APPLE__
     ImGui_ImplMetal_Shutdown();
@@ -3505,19 +3362,9 @@ extern "C" int launcher_prepare(const char *root, const char *game_path, const c
             printf("progress 0.05 Importing DLC packages...\n");
             fflush(stdout);
             if (!import_aoc_packages(dlcs, keys_path, title_keys_path, game_path)) return 1;
-            if (prompts_wanted()) {
-                printf("progress 0.94 Drawing controller button icons...\n");
-                fflush(stdout);
-                make_prompts(true);
-            }
             printf("progress 1 Ready\n");
             fflush(stdout);
             return 0;
-        }
-        if (prompts_wanted()) {
-            printf("progress 0.94 Drawing controller button icons...\n");
-            fflush(stdout);
-            make_prompts(true);
         }
         printf("progress 1 Already built\n");
         fflush(stdout);
@@ -3629,11 +3476,6 @@ extern "C" int launcher_prepare(const char *root, const char *game_path, const c
     if (!built) {
         fprintf(stderr, "%s\n", !g_fail_detail.empty() ? g_fail_detail.c_str() : "Failed to build game code.");
         return 1;
-    }
-    if (prompts_wanted()) {
-        printf("progress 0.94 Drawing controller button icons...\n");
-        fflush(stdout);
-        make_prompts(true);
     }
     printf("progress 1 Ready\n");
     fflush(stdout);

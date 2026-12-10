@@ -1204,7 +1204,7 @@ NVN(nvnQueueAcquireTexture) {
     w->next = (w->next + 1) % (w->active ? w->active : 1);
     RET(0);
 }
-// The console presents once per `interval` vsyncs of its 60 Hz display (Pokémon Z-A: 2, 30 fps) and the game steps its
+// The console presents once per `interval` vsyncs of its 60 Hz display (Odyssey: 1, 60 fps) and a game steps its
 // world a fixed amount per frame, so presenting at the host's pace (mailbox, a 75 / 144 Hz monitor) sped it up.
 // LARECOMP_PRESENT_INTERVAL=<n> overrides the game's interval (0: no pacing).
 static void present_pace(int interval) {
@@ -1212,8 +1212,6 @@ static void present_pace(int interval) {
     static uint64_t next;
     if (forced == -2) forced = ENV("LARECOMP_PRESENT_INTERVAL") ? atoi(ENV("LARECOMP_PRESENT_INTERVAL")) : -1;
     if (forced >= 0) interval = forced;
-    extern bool rt_pla_is_60fps(void);
-    if ((g_settings.fps60 || rt_pla_is_60fps()) && interval > 1) interval = 1;
     static int logged = -12345;
     if (interval != logged) { logged = interval; LOG("[nvn] present interval %d\n", interval); }
     extern int g_out_present_interval;  // (output_scale.c: dynamic resolution's frame budget)

@@ -1,5 +1,5 @@
-"""Super Mario Odyssey's builds (tools/gen.py), apart from Scarlet & Violet's (tools/sv_patches.py), Arceus's
-(tools/pla_patches.py), Z-A's (tools/za_patches.py) and Link's Awakening's (tools/patches.py)."""
+"""Super Mario Odyssey's builds (tools/gen.py) and the generator's patches for them (Link's Awakening's, inherited
+from LAS Recomp: tools/patches.py)."""
 import struct
 
 # main's build ID (first 16 hex digits) -> version

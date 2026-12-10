@@ -469,14 +469,6 @@ class Module:
         all_labels = bool(tables)
         if all_labels:
             labels = set(range(entry, end, 4))
-        rando_here = [a for a in range(entry, end, 4) if a - self.base in RANDO_CODE]
-        if rando_here:
-            labels = set(labels)
-            for a in rando_here:
-                for w in RANDO_CODE[a - self.base]:
-                    v = self.lifter.lift(w, a)
-                    if v.kind in ('b', 'bcond') and isinstance(v.target, int) and entry <= v.target < end:
-                        labels.add(v.target)
         hooks_here = [a for a in range(entry, end, 4) if a in HOOKS]
         if hooks_here:  # (a hook's jump targets need their labels)
             labels = set(labels)
@@ -487,7 +479,7 @@ class Module:
                     labels.add(t)
         # compare + branch pairs whose flags nothing else reads: one `if` (tools/flagfuse.py). Not where entries hide.
         fuse = {}
-        if not (all_labels or rando_here or hooks_here or any(a in PATCHES for a in range(entry, end, 4))):
+        if not (all_labels or hooks_here or any(a in PATCHES for a in range(entry, end, 4))):
             fuse = flagfuse.plan({a: self.lift(a) for a in range(entry, end, 4)}, entry, end, labels, tables)
             self.stats['flag_fused'] += len(fuse)
         last = None
@@ -503,17 +495,6 @@ class Module:
                     t = ins.target if ins.kind == 'bcond' else self.lift(a + 4).target
                     out.append('    ' + fuse[a].replace('{JUMP}', jump(t) if '{JUMP}' in fuse[a] else ''))
                 last = 'bcond' if ins.kind == 'bcond' or '{JUMP}' in fuse[a] else 'op'
-                continue
-            if a - self.base in RANDO_CODE:  # randomizer patch site: the active seed picks the instruction
-                flush()
-                out.append(f'    {{ extern uint32_t rando_word(uint64_t); uint32_t rw = rando_word({hx(a)});')
-                first = True
-                for w in RANDO_CODE[a - self.base]:
-                    v = self.lifter.lift(w, a)
-                    out.append(f'    {"if" if first else "else if"} (rw == {hx(w)}) {{ ' + ' '.join(self.render_single(v, a, jump, refs)) + ' }')
-                    first = False
-                out.append('    else { ' + ' '.join(self.render_single(ins, a, jump, refs)) + ' } }')
-                last = 'op'
                 continue
             if a in HOOKS:  # hook site (tools/patches.py HOOKS): the runtime decides, the instruction stays as it is
                 flush()
@@ -592,27 +573,16 @@ class Module:
         self._refs = refs
         # x19..x28 as C locals (tools/regpromote.py): not where runtime code or a longjmp reaches the struct directly
         setjmp_site = any(self.lift(a).kind == 'bl' and self.lift(a).target in self.setjmp_stubs for a in range(entry, end, 4))
-        if not (all_labels or rando_here or hooks_here or setjmp_site or any(a in PATCHES for a in range(entry, end, 4))):
+        if not (all_labels or hooks_here or setjmp_site or any(a in PATCHES for a in range(entry, end, 4))):
             out = regpromote.promote(out)
             self.stats['reg_promoted'] += 1
         return out
 
 
 # tools/patches.py, for Link's Awakening's main module only (its sites are main addresses): loaded in main() once the
-# game version is known from the NSO's build ID (tools/game_addresses.py). Pokémon Legends Z-A: tools/za_patches.py.
+# game version is known from the NSO's build ID (tools/game_addresses.py). Super Mario Odyssey: tools/smo_patches.py.
 HOOKS, PATCHES = {}, {}
-from za_patches import ZA_BUILDS, za_patches
-from pla_patches import PLA_BUILDS, pla_patches
-from sv_patches import SV_BUILDS, sv_patches
 from smo_patches import SMO_BUILDS, smo_patches
-
-import json as _json
-import os as _os
-_rv = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'rando', 'patch_variants.json')
-RANDO_CODE = {}
-if _os.path.exists(_rv):
-    for _a, _ws in _json.load(open(_rv))['code'].items():
-        RANDO_CODE[int(_a, 16)] = [int(_w, 16) for _w in _ws]
 
 
 def write_if_changed(path, text):
@@ -646,25 +616,7 @@ def main():
     m = Module(args.name, args.nso, args.base, args.simd)
     global HOOKS, PATCHES
     main_build = Nso(os.path.join(os.path.dirname(args.nso), 'main')).build_id[:16]
-    if main_build in ZA_BUILDS:  # Pokémon Legends Z-A: its own patches, none of Link's Awakening's (nor its randomizer's)
-        RANDO_CODE.clear()
-        if args.name == 'main':
-            PATCHES.update(za_patches(main_build))
-            print(f'{args.name}: Pokémon Legends Z-A (build {main_build}): {len(PATCHES)} game patch(es)')
-    elif main_build in PLA_BUILDS:  # Pokémon Legends Arceus: likewise none of Link's Awakening's
-        RANDO_CODE.clear()
-        if args.name == 'main':
-            PATCHES.update(pla_patches(main_build))
-            print(f'{args.name}: Pokémon Legends Arceus {PLA_BUILDS[main_build]} (build {main_build}): '
-                  f'{len(PATCHES)} game patch(es)')
-    elif main_build in SV_BUILDS:  # Pokémon Scarlet & Violet: likewise none of Link's Awakening's
-        RANDO_CODE.clear()
-        if args.name == 'main':
-            PATCHES.update(sv_patches(main_build))
-            print(f'{args.name}: Pokémon Scarlet & Violet {SV_BUILDS[main_build]} (build {main_build}): '
-                  f'{len(PATCHES)} game patch(es)')
-    elif main_build in SMO_BUILDS:  # Super Mario Odyssey: none of Link's Awakening's patches
-        RANDO_CODE.clear()
+    if main_build in SMO_BUILDS:  # Super Mario Odyssey: none of Link's Awakening's patches
         if args.name == 'main':
             PATCHES.update(smo_patches(main_build))
             print(f'{args.name}: Super Mario Odyssey {SMO_BUILDS[main_build]} (build {main_build}): '

@@ -21,7 +21,6 @@
 #include "../settings.h"
 #include "output_scale.h"
 
-extern bool g_za_frame_hook;  // (hle/framepace.c) the game is Pokémon Z-A
 extern bool am_handheld(void);  // (services/am.c) the mode the game was told
 
 #define MAX_TEX 16384.0
@@ -448,7 +447,7 @@ void output_scale(double dw, double dh, bool reshape_allowed, double now, double
     if (!reshape) shape = 1.0;
     // render height in units of the Switch's 1080 lines
     double h, dyn = 1.0;
-    bool hh = g_za_frame_hook && am_handheld();  // (Pokémon Z-A told it runs handheld: its image is 720 lines)
+    bool hh = false;  // (a game told it runs handheld drawing 720 lines - Pokémon Z-A did; Odyssey not checked yet)
     int mode = g_settings.res_mode;
     // The user changed a setting that changes the GPU's load (the menu, the start screen; Dynamic's own steps are g_dyn,
     // not a setting): the frame pacer's 30 fps hold and backoff were learned under the old load (pace.c).

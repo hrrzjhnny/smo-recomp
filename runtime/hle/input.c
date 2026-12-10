@@ -137,8 +137,7 @@ static void recompute_keyboard(void) {
 }
 
 // Controller buttons (and the triggers as buttons) -> Switch buttons through g_bind_pad; the sticks stay the sticks.
-static bool pad_by_pos;  // (battle_abxy_position: ZL held at the last recompute_pad)
-static int pad_host(int i, bool by_pos) { return by_pos && i <= BIND_Y ? bind_pad_default(i) : g_bind_pad[i]; }
+static int pad_host(int i) { return g_bind_pad[i]; }
 static void recompute_pad(void) {
     uint32_t host = test_pad;
     if (pad && !host_test) {
@@ -147,14 +146,9 @@ static void recompute_pad(void) {
         if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16000) host |= 1u << PADB_LTRIGGER;
         if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16000) host |= 1u << PADB_RTRIGGER;
     }
-    // battle_abxy_position: Pokémon Z-A's moves are used only with ZL held and sit where the Switch's A/B/X/Y are,
-    // so with A/B/X/Y bound by letter (Xbox A = the Switch's A) they read swapped. While ZL is held those four go by
-    // position, as in the defaults; the rest of the game keeps the player's bindings (#26).
-    int zl = g_bind_pad[BIND_ZL];
-    bool by_pos = pad_by_pos = g_settings.battle_abxy_position && zl >= 0 && zl < PADB_HOST_COUNT && (host >> zl & 1);
     uint64_t b = 0;
     for (int i = 0; i < BIND_PAD_COUNT; i++) {
-        int h = pad_host(i, by_pos);
+        int h = pad_host(i);
         if (h >= 0 && h < PADB_HOST_COUNT && (host >> h & 1)) b |= 1ull << i;
     }
     pad_buttons = b;
@@ -203,13 +197,11 @@ static void recompute_pad(void) {
 // that is released is still given to the game's next polls (fill_state). UI thread: note_press; game thread: the rest.
 static _Atomic uint64_t press_unseen;  // pressed (events), not yet in a state the game polled
 static _Atomic uint64_t tap_buttons;   // released while unseen: the game's next poll gets them
-// The same mapping as recompute_pad's, ZL by position included: by letter here, a move pressed with ZL held left its
-// by-letter button unseen, and the release gave the game a tap of it - the move on the other side, used when the
-// pressed one was cooling down (#42)
+// The same mapping as recompute_pad's
 static uint64_t pad_bits(int host) {   // the game buttons bound to host button `host` (SDL button / PADB_*TRIGGER)
     uint64_t b = 0;
     for (int i = 0; i < BIND_PAD_COUNT; i++)
-        if (pad_host(i, pad_by_pos) == host) b |= 1ull << i;
+        if (pad_host(i) == host) b |= 1ull << i;
     return b;
 }
 static void note_press(uint64_t down, uint64_t up) {
@@ -329,7 +321,7 @@ void input_load_user_mappings(void) {
     else LOG("[input] gamecontrollerdb.txt: %d controller mapping(s) added\n", n);
 }
 
-// Controller family for the button prompts (runtime/nvn/texpatch.c) and our menus' layout: 0 Nintendo / none, 1 Xbox
+// Controller family for our menus' layout: 0 Nintendo / none, 1 Xbox
 // (and every other pad SDL labels like one: generic / third-party pads with A on the bottom), 2 PlayStation.
 // LARECOMP_PAD_TYPE=xbox|playstation|nintendo pretends one is attached (tests).
 // By SDL's own face-button labels for the type: the bottom button reads B on Nintendo pads, A on Xbox-style ones,
@@ -344,7 +336,7 @@ int input_family_of_type(int type) {
 static _Atomic int pad_family;
 static void note_family(void) {
     int f = pad ? input_family_of_type(SDL_GetGamepadType(pad)) : 0;
-    if (f != pad_family) LOG("[input] button prompts: %s controller\n", f == 1 ? "Xbox" : f == 2 ? "PlayStation" : "Nintendo");
+    if (f != pad_family) LOG("[input] controller family: %s\n", f == 1 ? "Xbox" : f == 2 ? "PlayStation" : "Nintendo");
     pad_family = f;
 }
 int input_pad_family(void) {
@@ -415,16 +407,10 @@ void input_mouse_update(SDL_Window *w) {
 }
 // Our menus' face buttons: the family whose button names they show, and (Confirm button = Controller convention, #172)
 // whose layout they use - Nintendo (0): the right button confirms, the bottom one goes back; Xbox / PlayStation
-// (1 / 2): the bottom one confirms, the right one goes back (runtime/ui/pad_nav.mm). "Button icons"
-// forced to a style wins (icons and menus agree); Auto: the controller `which` that pressed (0, or not a connected
-// gamepad - a test's pushed press: the game's controller / the first connected one, else Nintendo).
+// (1 / 2): the bottom one confirms, the right one goes back (runtime/ui/pad_nav.mm). The controller `which` that
+// pressed (0, or not a connected gamepad - a test's pushed press: the game's controller / the first connected one, else
+// Nintendo).
 int input_menu_family(SDL_JoystickID which) {
-    switch (g_settings.prompts) {
-    case PROMPTS_NINTENDO: return 0;
-    case PROMPTS_XBOX: return 1;
-    case PROMPTS_PLAYSTATION: return 2;
-    default: break;
-    }
     if (getenv("LARECOMP_PAD_TYPE")) return input_pad_family();
     if (which && SDL_IsGamepad(which)) return input_family_of_type(SDL_GetGamepadTypeForID(which));
     return bind_label_family();

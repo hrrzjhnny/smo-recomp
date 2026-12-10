@@ -22,7 +22,6 @@
 #include "../ipc.h"
 #include "../romfs_build.h"
 #include "../input_bind.h"
-#include "../xbox_attack_layout.h"
 
 #ifndef O_BINARY
 #define O_BINARY 0
@@ -256,59 +255,9 @@ static void rom_dir_path(const uint8_t *dmeta, uint32_t dsize, uint32_t dir, cha
 // (settings mods_order; the rest by name; a folder in mods_off, or whose name starts with '_' or '.', is off); the
 // first layer with a file wins. A file the game's RomFS has is replaced (rom_index: its file-meta entry pointed at data
 // past the image's end); a new one is added (add_new_files), with any directories it needs.
-// Pokémon Z-A keeps its files in packs (arc/data.trpfs) listed by arc/data.trpfd, and reads a file from the RomFS
-// only when the list doesn't have it: so the game's data.trpfd is served without the layered files' entries
-// (trpfd_unlist). A mod's own data.trpfd is never used (it's made for the mod's game version).
-static char layer_root[17][1100];  // optional Xbox presentation + up to 16 user mods
+static char layer_root[16][1100];  // up to 16 user mods
 static int nlayers = -1;
-static bool trinity;  // the RomFS has arc/data.trpfd
-static uint8_t *xbox_arc;
-static XboxAttackResource xbox_resource;
-RT_ON_RESET(layer_reset) { nlayers = -1; trinity = false; free(xbox_arc); xbox_arc = NULL; }
-
-// Called only when indexing the RomFS. Verify the current game's packed source,
-// not merely the installed overlay, so another game version keeps its own UI.
-static bool xbox_layer_prepare(void) {
-    if (!g_settings.xbox_attack_layout) return false;
-    const char *why = NULL;
-    uint8_t mapping[4];
-    if (g_settings.battle_abxy_position) why = "Battle moves by position must be OFF (controls are unchanged)";
-    else if (!xbox_attack_mapping(g_bind_pad, mapping)) why = "four distinct face bindings required";
-    RomFile *pack = NULL;
-    for (int i = 0; i < rom_nfiles && !pack; i++)
-        if (!strcmp(rom_files[i].path, "arc/data.trpfs")) pack = &rom_files[i];
-    if (!why && !pack) why = "unsupported source pack";
-    if (why) { LOG("[xbox-layout] disabled: %s\n", why); return false; }
-    uint8_t meta[XBOX_ATTACK_METADATA_SIZE];
-    FILE *mf = fopen(XBOX_ATTACK_METADATA, "rb");
-    if (!mf) { LOG("[xbox-layout] disabled: automatic preparation missing (textures/prompts.log)\n"); return false; }
-    bool meta_ok = fread(meta, 1, sizeof meta, mf) == sizeof meta && fgetc(mf) == EOF && !ferror(mf) &&
-                   xbox_attack_resource(meta, sizeof meta, &xbox_resource);
-    fclose(mf);
-    if (!meta_ok) { LOG("[xbox-layout] disabled: invalid resource metadata\n"); return false; }
-    XboxAttackResource *xr = &xbox_resource;
-    if (xr->pack_offset > pack->size || xr->pack_size > pack->size - xr->pack_offset ||
-        pack->off > UINT64_MAX - xr->pack_offset - xr->pack_size) {
-        LOG("[xbox-layout] disabled: source range out of bounds\n"); return false;
-    }
-    uint8_t *packed = malloc((size_t)xr->pack_size);
-    if (!packed) { LOG("[xbox-layout] disabled: allocation failed\n"); return false; }
-    bool source_ok = base_pread(packed, xr->pack_size, pack->off + xr->pack_offset) == (ssize_t)xr->pack_size &&
-                     xbox_attack_fnv(packed, (size_t)xr->pack_size) == xr->pack_fnv;
-    free(packed);
-    if (!source_ok) { LOG("[xbox-layout] disabled: source resource/version mismatch\n"); return false; }
-    FILE *f = fopen(XBOX_ATTACK_HOST, "rb");
-    if (!f) { LOG("[xbox-layout] disabled: missing %s\n", XBOX_ATTACK_HOST); return false; }
-    uint8_t *data = malloc((size_t)xr->arc_size);
-    bool ok = data && fread(data, 1, (size_t)xr->arc_size, f) == xr->arc_size && fgetc(f) == EOF && !ferror(f);
-    fclose(f);
-    if (ok) ok = xbox_attack_relabel(data, (size_t)xr->arc_size, g_bind_pad, xr, &why);
-    if (!ok) { free(data); LOG("[xbox-layout] disabled: %s\n", why ? why : "unreadable overlay"); return false; }
-    xbox_arc = data;
-    LOG("[xbox-layout] enabled: top=%u right=%u left=%u bottom=%u (pane identities; controls unchanged)\n",
-        mapping[0], mapping[1], mapping[2], mapping[3]);
-    return true;
-}
+RT_ON_RESET(layer_reset) { nlayers = -1; }
 
 static int name_cmp(const void *a, const void *b) { return strcmp((const char *)a, (const char *)b); }
 // mods_order's place (unlisted: after every listed one), then the name
@@ -332,7 +281,6 @@ static void layer_init(void) {
     if (nlayers >= 0) return;
     nlayers = 0;
     settings_load();
-    if (xbox_layer_prepare()) strlcpy(layer_root[nlayers++], XBOX_ATTACK_ROOT, sizeof *layer_root);
     DIR *d = opendir("mods");
     if (!d) return;
     char names[15][256];
@@ -359,7 +307,6 @@ static void layer_init(void) {
 
 static bool layer_file(const char *path, char *out, size_t cap) {
     layer_init();
-    if (trinity && !strcmp(path, "arc/data.trpfd")) return false;
     for (int i = 0; i < nlayers; i++) {
         snprintf(out, cap, "%s/%s", layer_root[i], path);
         struct stat sb;
@@ -553,130 +500,6 @@ static void add_new_files(const uint64_t *h, const uint8_t *dmeta, uint64_t dsz,
     LOG("[fs] %d new romfs files, %d new directories\n", added, dirs);
 }
 
-static int u64_cmp(const void *a, const void *b) { uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b; return x < y ? -1 : x > y; }
-
-// Pokémon Z-A: the game's arc/data.trpfd without the layered files (their FNV-1a 64 path hashes) - field 0 of its
-// root table is the files' hashes, field 2 their pack entries (in step) - served in its place
-static void trpfd_unlist(const uint8_t *fmeta, uint64_t foff, uint64_t fsz) {
-    RomFile *rf = NULL;
-    for (int i = 0; i < rom_nfiles && !rf; i++) if (!strcmp(rom_files[i].path, "arc/data.trpfd")) rf = &rom_files[i];
-    trinity = rf != NULL;
-    layer_init();
-    if (!rf || !nlayers) return;
-    NewFile *all = NULL;
-    int n = 0, cap = 0;
-    for (int r = 0; r < nlayers; r++) walk_new(layer_root[r], "", NULL, 0, &all, &n, &cap);
-    uint64_t *hs = malloc(sizeof *hs * (n + 1));
-    for (int i = 0; i < n; i++) {
-        uint64_t x = 0xCBF29CE484222645ull;
-        for (const char *p = all[i].rel; *p; p++) x = (x ^ (uint8_t)*p) * 0x100000001B3ull;
-        hs[i] = x;
-    }
-    free(all);
-    qsort(hs, n, sizeof *hs, u64_cmp);
-    uint8_t *d = malloc(rf->size);
-    if (base_pread(d, rf->size, rf->off) != (ssize_t)rf->size) { free(d); free(hs); return; }
-    uint32_t root, f0, f2, n0, n2;
-    int32_t so;
-    memcpy(&root, d, 4);
-    memcpy(&so, d + root, 4);
-    uint32_t vt = root - so;
-    uint16_t fo0, fo2;
-    memcpy(&fo0, d + vt + 4, 2);
-    memcpy(&fo2, d + vt + 8, 2);
-    memcpy(&f0, d + root + fo0, 4);
-    memcpy(&f2, d + root + fo2, 4);
-    uint64_t v0 = root + fo0 + f0, v2 = root + fo2 + f2;
-    memcpy(&n0, d + v0, 4);
-    memcpy(&n2, d + v2, 4);
-    if (n0 != n2) { LOG("[fs] arc/data.trpfd: unexpected layout\n"); free(d); free(hs); return; }
-    uint32_t k = 0;
-    for (uint32_t i = 0; i < n0; i++) {
-        uint64_t x;
-        memcpy(&x, d + v0 + 4 + 8 * i, 8);
-        if (n && bsearch(&x, hs, n, sizeof *hs, u64_cmp)) continue;
-        uint32_t e;
-        memcpy(&e, d + v2 + 4 + 4 * i, 4);
-        e += 4 * (i - k);  // (the entry moves 4 * (i - k) bytes closer: same target)
-        memcpy(d + v0 + 4 + 8 * k, &x, 8);
-        memcpy(d + v2 + 4 + 4 * k, &e, 4);
-        k++;
-    }
-    free(hs);
-    if (k == n0) { free(d); return; }
-    memcpy(d + v0, &k, 4);
-    memcpy(d + v2, &k, 4);
-    if (!ov_meta) {
-        ov_meta = malloc(fsz);
-        memcpy(ov_meta, fmeta, fsz);
-        ov_meta_off = foff;
-        ov_meta_size = fsz;
-    }
-    if (!ov_end) ov_end = (base_size() + 0xF) & ~0xFull;
-    uint64_t rel = ov_end - rom_data_off;
-    memcpy(ov_meta + rf->meta + 8, &rel, 8);
-    if (ov_n == ov_cap) { ov_cap = ov_cap ? ov_cap * 2 : 256; ov = realloc(ov, sizeof *ov * ov_cap); }
-    ov[ov_n++] = (Overlay){ov_end, rf->size, NULL, false, d};
-    ov_end = (ov_end + rf->size + 0xF) & ~0xFull;
-    LOG("[fs] arc/data.trpfd: %u files the mods have taken out of the packs' list\n", n0 - k);
-}
-
-// Button prompts (runtime/hle/pl.c pl_prompt_set): textures/prompts/<style>/romfs.patch, made by
-// tools/za/prompt_textures.py - Pokémon Z-A's icon fonts relabelled, in their pack rebuilt to the same size. "ZAROMFS2",
-// a u32 count, then records (u8 kind = 0, u16 path length, path, u64 offset, u64 length, u64 FNV-1a 64 of the bytes
-// replaced, data): the bytes replace those at that offset in that RomFS file - only when the file has the bytes the
-// record was made for (one patch file covers several game versions; another version's records are left out).
-static void prompt_patch(void) {
-    extern const char *pl_prompt_set(void);
-    const char *set = pl_prompt_set();
-    if (!set) return;
-    char path[128];
-    snprintf(path, sizeof path, "textures/prompts/%s/romfs.patch", set);
-    FILE *f = fopen(path, "rb");
-    if (!f) return;
-    fseek(f, 0, SEEK_END);
-    long len = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    uint8_t *d = malloc(len > 0 ? len : 1);
-    bool ok = len > 12 && fread(d, 1, len, f) == (size_t)len && !memcmp(d, "ZAROMFS2", 8);
-    fclose(f);
-    if (!ok) { LOG("[fs] %s: not a patch file\n", path); free(d); return; }
-    uint32_t n;
-    memcpy(&n, d + 8, 4);
-    uint64_t p = 12;
-    int applied = 0;
-    for (uint32_t r = 0; r < n && p + 27 <= (uint64_t)len; r++) {
-        uint16_t pl;
-        memcpy(&pl, d + p + 1, 2);
-        char name[256];
-        snprintf(name, sizeof name, "%.*s", pl, (const char *)d + p + 3);
-        uint64_t off, size, want;
-        memcpy(&off, d + p + 3 + pl, 8);
-        memcpy(&size, d + p + 11 + pl, 8);
-        memcpy(&want, d + p + 19 + pl, 8);
-        const uint8_t *data = d + p + 27 + pl;
-        uint8_t kind = d[p];
-        p += 27 + pl + size;
-        if (p > (uint64_t)len) break;
-        RomFile *rf = NULL;
-        for (int i = 0; i < rom_nfiles && !rf; i++) if (!strcmp(rom_files[i].path, name)) rf = &rom_files[i];
-        if (kind || !rf || off + size > rf->size || npatches == (int)(sizeof patches / sizeof *patches)) {
-            LOG("[fs] %s: %s not patched\n", path, name);
-            continue;
-        }
-        uint8_t *copy = malloc(size);
-        uint64_t have = 0xCBF29CE484222645ull;
-        if (base_pread(copy, size, rf->off + off) == (ssize_t)size)
-            for (uint64_t i = 0; i < size; i++) have = (have ^ copy[i]) * 0x100000001B3ull;
-        if (have != want) { free(copy); continue; }  // (another game version's)
-        memcpy(copy, data, size);
-        patches[npatches++] = (Patch){rf->off + off, size, copy};
-        applied++;
-    }
-    free(d);
-    LOG("[fs] button prompts: %d patches from %s\n", applied, path);
-}
-
 static void rom_index(void) {
     uint64_t h[10];
     if (base_pread(h, sizeof h, 0) != (ssize_t)sizeof h) return;
@@ -708,7 +531,6 @@ static void rom_index(void) {
     }
     // Layered files (mods, a randomizer seed): replacements are served from their folders. The file-meta table is patched
     // (in a copy) to point them at data appended past the end of the image; reads there go to host files.
-    trpfd_unlist(fmeta, foff, fsz);
     for (int i = 0; i < rom_nfiles; i++) {
         char host[1200];
         if (!layer_file(rom_files[i].path, host, sizeof host)) continue;
@@ -733,21 +555,9 @@ static void rom_index(void) {
         ov_n++;
         ov_end = (ov_end + size + 0xF) & ~0xFull;
     }
-    if (ov_n) LOG("[fs] %d romfs files replaced (mods / randomizer)\n", ov_n);
-    prompt_patch();
+    if (ov_n) LOG("[fs] %d romfs files replaced (mods)\n", ov_n);
     if (ov_meta) { patches[npatches++] = (Patch){ov_meta_off, ov_meta_size, ov_meta}; }
     add_new_files(h, dmeta, dsz, fsz);
-    // The hidden mod is ignored by the normal Mods scan. Only the opt-in layer
-    // above exposes it, and the game reads its verified, renamed copy in memory.
-    if (xbox_arc) {
-        int replaced = 0;
-        for (int i = 0; i < ov_n; i++)
-            if (ov[i].path && !strcmp(ov[i].path, XBOX_ATTACK_HOST) && ov[i].size == xbox_resource.arc_size) {
-                ov[i].mem = xbox_arc;
-                replaced++;
-            }
-        LOG("[xbox-layout] %d battle resource overlay mounted\n", replaced);
-    }
     qsort(rom_files, rom_nfiles, sizeof *rom_files, rom_cmp);
     free(dmeta);
     free(fmeta);

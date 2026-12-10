@@ -43,13 +43,9 @@ Settings g_settings = {
     .rumble_strength = 100,
     .menu_confirm = MENU_CONFIRM_CONTROLLER,
     .show_fps = false,
-    .fps60_lock = true,  // ("Drop to 30 fps when needed" off unless the player turns it on)
     .tex_hd = true,
     .shadow_res = 1,
     .shadow_sharp = 1,
-    .gtao = 0,
-    .gtao_strength = 100,
-    .ssgi_strength = 100,
     .xess_quality = 3,
     .mouse_camera = MOUSE_CAM_CAPTURED,
     .mouse_sens = 1.0f,
@@ -148,10 +144,7 @@ void settings_resolve_defaults(bool integrated) {
     g_default_res_mode = 1;
     g_settings.res_mode = 1;
     g_settings.shadow_res = g_settings.shadow_sharp = 1;
-    g_settings.gtao = g_settings.ssgi = 0;
-    g_settings.water_ssr = g_settings.water_depth = g_settings.water_caustics = g_settings.water_vivid = false;
     g_settings.taa = TAA_GAME;
-    g_settings.battle_abxy_position = g_settings.xbox_attack_layout = false;  // (Pokémon battle buttons: ZL is Odyssey's crouch)
     LOG("[settings] %s GPU: upscaler %s (%s), resolution %s (%s), anti-aliasing %s\n", integrated ? "integrated" : "discrete / other",
         g_settings.upscaler == UPSCALE_BILINEAR ? "bilinear" : g_settings.upscaler == UPSCALE_XESS ? "xess" : g_settings.upscaler == UPSCALE_FSR1 ? "fsr1" : "metalfx",
         g_settings.upscaler_auto ? "default" : "chosen", res_name(g_settings.res_mode), g_settings.res_auto ? "default" : "chosen",
@@ -220,13 +213,12 @@ void settings_video_recommend(unsigned vendor, bool integrated, uint64_t vram, c
     VideoRec *r = &g_video_rec;
     r->profile = p;
     r->res_mode = p == VPROF_LIGHT ? RES_Q75 : p == VPROF_ULTRA ? RES_X15 : 1;
-    r->fps60 = p >= VPROF_HIGH;
     r->aniso16 = p != VPROF_LIGHT;
     snprintf(r->gpu, sizeof r->gpu, "%s", gpu_name ? gpu_name : "");
     r->known = true;
-    LOG("[settings] recommended video: %s (%s, %llu GB video memory, %d threads, %d GB RAM): resolution %s, %s fps%s\n",
+    LOG("[settings] recommended video: %s (%s, %llu GB video memory, %d threads, %d GB RAM): resolution %s%s\n",
         video_profile_name(p, false), r->gpu, (unsigned long long)((vram + (512ull << 20)) >> 30), threads, ram_gb,
-        res_name(r->res_mode), r->fps60 ? "60" : "30", g_settings.video_rec == VREC_AUTO ? " - applied (first start)" :
+        res_name(r->res_mode), g_settings.video_rec == VREC_AUTO ? " - applied (first start)" :
         g_settings.video_rec == VREC_ASK ? " - offered on the start screen" : "");
     if (g_settings.video_rec == VREC_AUTO) {  // (the release's settings file: this PC's profile from the first start)
         settings_video_apply_recommended();
@@ -239,14 +231,12 @@ void settings_video_apply_recommended(void) {
     const VideoRec *r = &g_video_rec;
     if (!r->known) return;
     g_settings.res_mode = r->res_mode, g_settings.res_auto = false;
-    g_settings.fps60 = g_settings.fps60_lock = r->fps60;  // (60 fps: "always", not the experimental fallback)
     g_settings.aniso16 = r->aniso16;
 }
 
 bool settings_video_matches_recommended(void) {
     const VideoRec *r = &g_video_rec;
-    return r->known && g_settings.res_mode == r->res_mode && g_settings.fps60 == r->fps60 &&
-           g_settings.fps60_lock == r->fps60 && g_settings.aniso16 == r->aniso16;
+    return r->known && g_settings.res_mode == r->res_mode && g_settings.aniso16 == r->aniso16;
 }
 
 void settings_load(void) {
@@ -277,8 +267,6 @@ void settings_load(void) {
         else if (!strcmp(key, "reverb")) g_settings.reverb = atoi(val) != 0;
         else if (!strcmp(key, "movie_audio")) g_settings.movie_audio = atoi(val) != 0;
         else if (!strcmp(key, "show_fps")) g_settings.show_fps = atoi(val) != 0;
-        else if (!strcmp(key, "fps60")) g_settings.fps60 = atoi(val) != 0;
-        else if (!strcmp(key, "fps60_lock")) g_settings.fps60_lock = atoi(val) != 0;
         else if (!strcmp(key, "hdr")) g_settings.hdr = atoi(val) != 0;
         else if (!strcmp(key, "hdr_peak_nits")) { int n = atoi(val); g_settings.hdr_peak = n < 200 ? 200 : n > 10000 ? 10000 : n; }
         else if (!strcmp(key, "hdr_paper_white_nits")) { int n = atoi(val); g_settings.hdr_paper = n < 80 ? 80 : n > 500 ? 500 : n; }
@@ -295,19 +283,6 @@ void settings_load(void) {
         else if (!strcmp(key, "tex_hd")) g_settings.tex_hd = atoi(val) != 0;
         else if (!strcmp(key, "shadow_resolution")) { int v = atoi(val); g_settings.shadow_res = v < 1 ? 1 : v > 4 ? 4 : v; }
         else if (!strcmp(key, "shadow_sharpness")) { int v = atoi(val); g_settings.shadow_sharp = v < 1 ? 1 : v > 4 ? 4 : v; }
-        else if (!strcmp(key, "ambient_occlusion")) { int v = atoi(val); g_settings.gtao = v < 0 ? 0 : v > 3 ? 3 : v; }
-        else if (!strcmp(key, "ambient_occlusion_strength")) { int v = atoi(val); g_settings.gtao_strength = v < 25 ? 25 : v > 100 ? 100 : v; }
-        else if (!strcmp(key, "indirect_light")) { int v = atoi(val); g_settings.ssgi = v < 0 ? 0 : v > 3 ? 3 : v; }
-        else if (!strcmp(key, "indirect_light_strength")) { int v = atoi(val); g_settings.ssgi_strength = v < 50 ? 50 : v > 300 ? 300 : v; }
-        else if (!strcmp(key, "water_reflections")) g_settings.water_ssr = atoi(val) != 0;
-        else if (!strcmp(key, "npc_shown")) { int v = atoi(val); g_settings.npc_shown = v < 0 ? 0 : v > 128 ? 128 : v; }
-        else if (!strcmp(key, "world_detail")) { int v = atoi(val); g_settings.world_detail = v < 1 ? 1 : v > 16 ? 16 : v; }
-        else if (!strcmp(key, "npc_detail")) { int v = atoi(val); g_settings.npc_detail = v < 1 ? 1 : v > 16 ? 16 : v; }
-        else if (!strcmp(key, "pokemon_detail")) { int v = atoi(val); g_settings.pokemon_detail = v < 1 ? 1 : v > 16 ? 16 : v; }
-        else if (!strcmp(key, "water_reflection_method")) { int v = atoi(val); g_settings.water_mode = v < 0 ? 0 : v > 2 ? 2 : v; }
-        else if (!strcmp(key, "water_depth")) g_settings.water_depth = atoi(val) != 0;
-        else if (!strcmp(key, "water_caustics")) g_settings.water_caustics = atoi(val) != 0;
-        else if (!strcmp(key, "water_vivid")) g_settings.water_vivid = atoi(val) != 0;
         else if (!strcmp(key, "tex_dump")) g_settings.tex_dump = atoi(val) != 0;
         else if (!strcmp(key, "resolution")) {  // (auto: never chosen, the GPU's default)
             int n = atoi(val);
@@ -333,14 +308,10 @@ void settings_load(void) {
         else if (!strcmp(key, "rumble")) g_settings.rumble = atoi(val) != 0;
         else if (!strcmp(key, "rumble_strength")) g_settings.rumble_strength = atoi(val);
         else if (!strcmp(key, "background_input")) g_settings.bg_input = atoi(val) != 0;
-        else if (!strcmp(key, "battle_abxy_position")) g_settings.battle_abxy_position = atoi(val) != 0;
-        else if (!strcmp(key, "xbox_attack_layout")) g_settings.xbox_attack_layout = atoi(val) != 0;
         else if (!strcmp(key, "mouse_camera")) g_settings.mouse_camera = !strcmp(val, "off") ? MOUSE_CAM_OFF : !strcmp(val, "hold") ? MOUSE_CAM_HOLD : MOUSE_CAM_CAPTURED;
         else if (!strcmp(key, "mouse_sens")) g_settings.mouse_sens = (float)atof(val);
         else if (!strcmp(key, "rstick_snap")) { int d = atoi(val); g_settings.rstick_snap = d < 0 ? 0 : d > 30 ? 30 : d; }
         else if (!strcmp(key, "stick_deadzone")) g_settings.stick_deadzone = (float)atof(val);
-        else if (!strcmp(key, "prompts")) g_settings.prompts = !strcmp(val, "nintendo") ? PROMPTS_NINTENDO : !strcmp(val, "xbox") ?
-                                                              PROMPTS_XBOX : !strcmp(val, "playstation") ? PROMPTS_PLAYSTATION : !strcmp(val, "keyboard") ? PROMPTS_KEYBOARD : !strcmp(val, "steamdeck") ? PROMPTS_STEAMDECK : PROMPTS_AUTO;
         else if (!strcmp(key, "menu_confirm")) g_settings.menu_confirm = !strcmp(val, "game") ? MENU_CONFIRM_GAME
                                                                                                   : MENU_CONFIRM_CONTROLLER;
         else if (!strcmp(key, "language")) {  // ("auto" or one of the game's codes; anything else: auto)
@@ -379,8 +350,6 @@ void settings_save(void) {
     fprintf(f, "reverb = %d\n", g_settings.reverb);
     fprintf(f, "movie_audio = %d\n", g_settings.movie_audio);
     fprintf(f, "show_fps = %d\n", g_settings.show_fps);
-    fprintf(f, "fps60 = %d\n", g_settings.fps60);
-    fprintf(f, "fps60_lock = %d\n", g_settings.fps60_lock);
     fprintf(f, "aniso16 = %d\n", g_settings.aniso16);
     fprintf(f, "hdr = %d\n", g_settings.hdr);
     fprintf(f, "hdr_peak_nits = %d\n", g_settings.hdr_peak);
@@ -397,19 +366,6 @@ void settings_save(void) {
     fprintf(f, "tex_hd = %d\n", g_settings.tex_hd);
     fprintf(f, "shadow_resolution = %d\n", g_settings.shadow_res);
     fprintf(f, "shadow_sharpness = %d\n", g_settings.shadow_sharp);
-    fprintf(f, "ambient_occlusion = %d\n", g_settings.gtao);
-    fprintf(f, "ambient_occlusion_strength = %d\n", g_settings.gtao_strength);
-    fprintf(f, "indirect_light = %d\n", g_settings.ssgi);
-    fprintf(f, "indirect_light_strength = %d\n", g_settings.ssgi_strength);
-    fprintf(f, "water_reflections = %d\n", g_settings.water_ssr);
-    fprintf(f, "npc_shown = %d\n", g_settings.npc_shown);
-    fprintf(f, "world_detail = %d\n", g_settings.world_detail < 1 ? 1 : g_settings.world_detail);
-    fprintf(f, "npc_detail = %d\n", g_settings.npc_detail < 1 ? 1 : g_settings.npc_detail);
-    fprintf(f, "pokemon_detail = %d\n", g_settings.pokemon_detail < 1 ? 1 : g_settings.pokemon_detail);
-    fprintf(f, "water_reflection_method = %d\n", g_settings.water_mode);
-    fprintf(f, "water_depth = %d\n", g_settings.water_depth);
-    fprintf(f, "water_caustics = %d\n", g_settings.water_caustics);
-    fprintf(f, "water_vivid = %d\n", g_settings.water_vivid);
     fprintf(f, "tex_dump = %d\n", g_settings.tex_dump);
     fprintf(f, "upscaler = %s\n", g_settings.upscaler_auto ? "auto" : g_settings.upscaler == UPSCALE_METALFX ? "metalfx" :
                                    g_settings.upscaler == UPSCALE_XESS ? "xess" : g_settings.upscaler == UPSCALE_FSR1 ? "fsr1" : "bilinear");
@@ -418,8 +374,6 @@ void settings_save(void) {
     fprintf(f, "sharpening = %s\n", sharpen_names[g_settings.sharpen >= 0 && g_settings.sharpen < SHARPEN_N ? g_settings.sharpen : 0]);
     fprintf(f, "temporal_aa = %s\n", g_settings.taa == TAA_FSR2 ? "fsr2" : g_settings.taa == TAA_DLAA ? "dlaa" : "game");
     fprintf(f, "resolution = %s\n", g_settings.res_auto ? "auto" : res_name(g_settings.res_mode));
-    fprintf(f, "battle_abxy_position = %d\n", g_settings.battle_abxy_position);
-    fprintf(f, "xbox_attack_layout = %d\n", g_settings.xbox_attack_layout);
     static const char *const mouse_cam[] = {"off", "hold", "captured"};
     fprintf(f, "mouse_camera = %s\nmouse_sens = %.2f\n", mouse_cam[g_settings.mouse_camera <= 2 ? g_settings.mouse_camera : 2],
             g_settings.mouse_sens);
@@ -428,8 +382,6 @@ void settings_save(void) {
     fprintf(f, "background_input = %d\n", g_settings.bg_input);
     fprintf(f, "rstick_snap = %d\n", g_settings.rstick_snap);
     fprintf(f, "stick_deadzone = %.0f\n", g_settings.stick_deadzone);
-    static const char *const prompts[] = {"auto", "nintendo", "xbox", "playstation", "keyboard", "steamdeck"};
-    fprintf(f, "prompts = %s\n", prompts[g_settings.prompts <= 5 ? g_settings.prompts : 0]);
     fprintf(f, "menu_confirm = %s\n", g_settings.menu_confirm == MENU_CONFIRM_CONTROLLER ? "controller" : "game");
     fprintf(f, "language = %s\n", g_language_codes[g_settings.language > LANG_AUTO && g_settings.language < N_LANGUAGES
                                                      ? g_settings.language : LANG_AUTO]);

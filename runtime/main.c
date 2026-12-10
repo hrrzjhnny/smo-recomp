@@ -427,11 +427,6 @@ int main(int argc, char **argv) {
                 }
             }
 #endif
-            // the button icons, if this copy never got them (set up before they existed): made aside for the next
-            // start (runtime/ui/launcher.mm; not in scripted runs, which compare pictures)
-            extern void launcher_prompts_kick(const char *root);
-            if (skip_launcher && !getenv("LARECOMP_INPUT") && !getenv("LARECOMP_HOST_INPUT"))
-                launcher_prompts_kick(root);
         }
     }
     log_system();

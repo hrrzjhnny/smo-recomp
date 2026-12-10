@@ -520,7 +520,6 @@ bool updater_validate_windows_extracted_dir(const std::string &dir, std::string 
         "zaimport/zaimport.exe",
         "zig/zig.exe",
         "lasgen/lasgen.exe",
-        "zaprompts/zaprompts.exe",
     };
     for (const char *req : k_required) {
         fs::path p = root / fs::u8path(req);

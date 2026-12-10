@@ -42,7 +42,6 @@ const char *bind_input_name(int slot);         // "A", "D-pad Up", "Left stick U
 const char *bind_pad_label(int host, int fam); // controller button in the pad family's own words (fam: input_pad_family)
 const char *bind_key_label(int scancode);
 int bind_label_family(void);                   // the connected controller's family (also on the start screen)
-int bind_prompts_auto(void);                   // what "Auto" button icons are now (PROMPTS_*)
 int input_family_of_type(int sdl_gamepad_type); // runtime/hle/input.c: 0 Nintendo, 1 Xbox (or labelled like one), 2 PS
 int input_menu_family(uint32_t sdl_joystick_id); // runtime/hle/input.c: our menus' layout for that pad (0: any)
 void bind_reset(int dev);
@@ -69,10 +68,6 @@ void bind_settings_save(FILE *f);
 int bind_slot_from_name(const char *name);
 int bind_pad_from_name(const char *name);
 
-// Button prompts (runtime/nvn/texpatch.c): the controller button now driving Switch input `slot` (BIND_A..)
-int bind_prompt_host(int slot);
-// The controller button Switch input `slot` is on in the default layout (by position: the Switch's A = east)
-int bind_pad_default(int slot);
 
 #ifdef __cplusplus
 }

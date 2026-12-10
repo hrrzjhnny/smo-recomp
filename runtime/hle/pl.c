@@ -220,7 +220,6 @@ static int load_one_checked(const char *path, Font *ft, bool check) {
 static int g_fonts_loaded;
 RT_ON_RESET(pl_reset) { g_fonts_loaded = 0; memset(fonts, 0, sizeof fonts); }  // (they were in the HLE heap)
 
-const char *pl_prompt_set(void);  // (below: the button prompt set)
 
 static void load_fonts(void) {
     if (g_fonts_loaded) return;
@@ -261,15 +260,6 @@ static void load_fonts(void) {
     extern const char *settings_language(void);
     bool cyrillic = !strcmp(settings_language(), "ru");
     char bundled[1100];
-    // Xbox / PlayStation / keyboard prompts (setting prompts, or auto by the controller): the button glyphs relabelled
-    // (tools/za/xbox_font.py, keyboard_font.py) - Nintendo Ext from that set's file when there is one
-    const char *set = pl_prompt_set();
-    LOG("[pl] button prompts: %s\n", set ? set : "Nintendo");
-    if (set) {
-        char path[64];
-        snprintf(path, sizeof path, "fonts/nintendo_ext_003_%s.ttf", set);
-        load_one(path, &fonts[F_EXT]);
-    }
     for (int t = 0; t < N_FONT_TYPES; t++) {
         if (env) load_one(env, &fonts[t]);  // (a forced font: it is what the player asked for, in any language)
         for (size_t i = 0; !fonts[t].addr && chains[t][i]; i++) {
@@ -290,33 +280,6 @@ static void load_fonts(void) {
     if (!fonts[F_STD].addr)  // (only a broken install: the app ships DejaVu Sans)
         FATAL("no font for the game's text: import the Switch fonts in Settings (Game font), or reinstall %s\n",
               "SMO-Recomp");
-}
-
-// The prompts' style, chosen once at boot: "keyboard", "xbox", "playstation", "nintendo" (a controller SDL names no
-// family for) or NULL (the game's own: no controller, prompts = nintendo). Each set names, for every input, the key
-// or button it is bound to now - in that pad's own words (A B X Y LB RB LT RT Menu View; cross circle square triangle
-// L1 R1 L2 R2 Options Share), made by tools/za/prompt_textures.py for the current bindings. Names both the button glyph
-// font (fonts/nintendo_ext_003_<set>.ttf: tools/za/keyboard_font.py, xbox_font.py) and the game's own UI icons
-// relabelled (textures/prompts/<set>: tools/za/prompt_textures.py, runtime/nvn/vulkan/textures.c).
-const char *pl_prompt_set(void) {
-    static int done;
-    static const char *set;
-    if (done) return set;
-    done = 1;
-    // (bind_label_family, not input_pad_family: runtime/services/fs.c asks this before runtime/hle/input.c has opened
-    // the controller - it asked SDL, which knows the pad's type already; "auto" used to come out as Nintendo's)
-    extern int bind_label_family(void);
-    extern int16_t g_bind_pad[];
-    bool pad = SDL_HasGamepad();
-    int fam = pad ? bind_label_family() : 0;
-    extern int settings_on_steam_deck(void);
-    bool deck = g_settings.prompts == PROMPTS_STEAMDECK || (g_settings.prompts == PROMPTS_AUTO && fam != 2 && settings_on_steam_deck());  // (a Deck is a pad, also when SDL has not opened its controller yet at boot)
-    bool xbox = !deck && (g_settings.prompts == PROMPTS_XBOX || (g_settings.prompts == PROMPTS_AUTO && fam == 1));
-    bool ps = g_settings.prompts == PROMPTS_PLAYSTATION || (g_settings.prompts == PROMPTS_AUTO && fam == 2);
-    bool keys = g_settings.prompts == PROMPTS_KEYBOARD || (g_settings.prompts == PROMPTS_AUTO && !pad && !deck);
-    (void)g_bind_pad;  // (each set is made for the bindings: runtime/ui/launcher.mm remakes them when those change)
-    set = keys ? "keyboard" : deck ? "steamdeck" : xbox ? "xbox" : ps ? "playstation" : pad ? "nintendo" : NULL;
-    return set;
 }
 
 // SharedFontType: 0 Standard, 1 ChineseSimple, 2 ChineseSimpleExt, 3 ChineseTraditional, 4 Korean, 5 NintendoExt

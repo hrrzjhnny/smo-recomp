@@ -196,26 +196,16 @@ static void region_remove(uint64_t addr) {
 // pieces until refused. Off by default (LARECOMP_PHYS_LIMIT=1): with the limit the game keeps fewer characters / props
 // loaded than on Ryujinx with its own (smaller) baseline - the 64 MB estimate is not what the hardware counts.
 #define APP_MEMORY_HW 0xCD500000ull
-// Scarlet / Violet with more town people shown (settings npc_shown, hle/npc_shown.c): EXTRA more memory for the game's
-// GlobalHeap. The game sizes it 2920 MB + QueryMemoryInfo's programSize (the SDK: used - heap - stacks, taken once at
-// boot, f_7002b7da90) and maps the free memory (application - used) for it; how many town people may load their parts
-// from afar (manager +0xc58, f_70010358c8) is lowered as its headroom over 200 MB shrinks below ~108 MB, never raised.
-// With 64 shown a big city's models took it to ~2.68 of its 2.98 GB - past that line. Reported as application memory
-// + 2 x EXTRA with EXTRA counted as used: programSize, the GlobalHeap and the free memory mapped for it all grow by
-// EXTRA, whichever the game asks first. With World detail past 1x, 352 MB more on top (hle/heaps.c gives the game's
-// small-object allocator up to 360 MB more out of it): the free memory the game maps as one pool - the guest memory
-// window shaders see as one storage buffer (3733 MB with 512) - then comes to 4085 MB, just under the 4 GB a storage
-// buffer can span. LARECOMP_EXTRA_MEMORY_MB=<n> overrides (0: none, at most 864). HEAP_MAX (rt.h) leaves room for it.
+// EXTRA: more memory reported to the game than the Switch's (application memory + 2 x EXTRA, EXTRA counted as used),
+// for a game that sizes a heap from what it is told is free (Scarlet / Violet's GlobalHeap needed it for more town
+// people). Odyssey needs none. LARECOMP_EXTRA_MEMORY_MB=<n> (at most 864). HEAP_MAX (rt.h) leaves room for it.
 static uint64_t extra_memory(void) {
     static int64_t v = -1;
     if (v < 0) {
-        extern int rt_sv_world_detail_boot(void);
         const char *e = getenv("LARECOMP_EXTRA_MEMORY_MB");
-        bool people = g_settings.npc_shown > 12, world = rt_sv_world_detail_boot() > 1;
-        v = e ? (int64_t)atoll(e) << 20 : ((people ? 512ll : 0) + (world ? 352ll : 0)) << 20;
+        v = e ? (int64_t)atoll(e) << 20 : 0;
         if (v < 0 || v > (864ll << 20)) v = v < 0 ? 0 : 864ll << 20;
-        if (v) LOG("[kernel] %lld MB more memory for the game (%s)\n", (long long)(v >> 20),
-                   e ? "LARECOMP_EXTRA_MEMORY_MB" : people && world ? "people shown, World detail" : people ? "people shown" : "World detail");
+        if (v) LOG("[kernel] %lld MB more memory for the game (LARECOMP_EXTRA_MEMORY_MB)\n", (long long)(v >> 20));
     }
     return (uint64_t)v;
 }

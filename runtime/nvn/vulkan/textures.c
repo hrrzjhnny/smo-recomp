@@ -644,11 +644,9 @@ void vk_textures_reset(void) {
 // its own data. Setting tex_hd = 0 / LARECOMP_TEX_HD=0: packs off; F1 > Textures switches them while playing.
 // A pack texture can also be <hash>.dds (BC7 / BC1 / BC3 with its mip levels, as tools/za/hd_pack.py makes them):
 // smaller in GPU memory and quicker to load than a PNG, and preferred when both are there.
-// The same way, whatever the HD setting: the game's own button icons relabelled for the prompts' style
-// (textures/prompts/<style>, runtime/hle/pl.c pl_prompt_set; made by tools/za/prompt_textures.py), ahead of the pack.
 static int hd_on = -1, hd_dump = -1;
 typedef struct { uint64_t *h; int n; char dir[48]; } HdSet;  // sorted hashes of <dir>/*.png, *.dds
-static HdSet hd_sets[2];  // [0] button prompts, [1] HD pack
+static HdSet hd_sets[2];  // [1] HD pack ([0] stays empty: it held Pokémon Z-A's relabelled button icons)
 static int hd_cmp(const void *a, const void *b) { uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b; return x < y ? -1 : x > y; }
 
 static void hd_scan(HdSet *s, const char *dir) {
@@ -679,11 +677,6 @@ static void hd_init(void) {
     e = ENV("LARECOMP_TEX_DUMP");
     hd_dump = e ? atoi(e) != 0 : g_settings.tex_dump;
     if (hd_dump) { SDL_CreateDirectory("textures"); SDL_CreateDirectory("textures/dump"); }
-    extern const char *pl_prompt_set(void);
-    const char *set = pl_prompt_set();
-    char dir[48];
-    snprintf(dir, sizeof dir, "textures/prompts/%s", set ? set : "");
-    if (set) hd_scan(&hd_sets[0], dir);
     if (hd_on) hd_scan(&hd_sets[1], "textures/hd");
 }
 
