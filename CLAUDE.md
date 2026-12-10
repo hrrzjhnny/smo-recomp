@@ -38,9 +38,8 @@ Machine-specific paths (game files, install folder) are in `CLAUDE.local.md` whe
 - `runtime/ui/menu.mm`: the F1 settings menu. Rows for features that don't work in Odyssey yet (render scale, shadow
   resolution, FSR 2 / DLAA) are hidden behind `SMO_UNSUPPORTED_ROWS`, and `settings_resolve_defaults` holds their
   settings off.
-- Inherited from LAS Recomp and not used by Odyssey: the *Link's Awakening* address tables (`runtime/game_addresses/`,
-  `GA()`) and `tools/patches.py`. `main.c`, `pace.c`, `exec.c` and `game_release.cpp` still reference them; removing
-  them is pending.
+- Inherited from LAS Recomp and inactive in Odyssey: the guest-heap chunk / lazy import machinery in `exec.c` and
+  `device.c` (`gmem_chunk_decide` and `lazy_heap_predicted` always choose one import of the game's window).
 - `tools/dev/`: build, release, scripted-run, log-watching and profiling scripts.
 
 ## Building (Windows, Git Bash)

@@ -1256,7 +1256,7 @@ void backend_prefetch_texture(NvnTexture *t) {
 void renderer_mark_gpu_owned(NvnTexture *t) {
     TexBackend *b = tex_backend(t);
     if (!b->gpu_owned && getenv("LARECOMP_LOG_GPU_OWN"))  // (debug) a texture the GPU writes from here on
-        { extern char __ImageBase; LOG("[tex] gpu owned (pass/copy, from +%llx): %ux%u fmt %#x at %llx (frame %llu, uploaded %d)\n", (unsigned long long)((char *)__builtin_return_address(0) - &__ImageBase),
+        { LOG("[tex] gpu owned (pass/copy, from %p): %ux%u fmt %#x at %llx (frame %llu, uploaded %d)\n", __builtin_return_address(0),
             t->width, t->height, t->format,
             (unsigned long long)t->addr, (unsigned long long)vk_frame_counter(), (int)b->uploaded); }
     b->gpu_owned = true;

@@ -249,23 +249,6 @@
       }
     },
     {
-      "id": "resolution",
-      "label": "Internal Resolution",
-      "group": "Rendering",
-      "help": "How sharp the 3D image is rendered. Super Mario Odyssey works at 1x only for now (its own 1600x900, upscaled to the window).",
-      "choices": [
-        {
-          "label": "1x (game resolution)",
-          "set": {
-            "resolution": "1x"
-          }
-        }
-      ],
-      "defaults": {
-        "resolution": "1x"
-      }
-    },
-    {
       "id": "upscaler",
       "label": "Upscaler",
       "group": "Rendering",
