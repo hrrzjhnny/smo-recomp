@@ -152,6 +152,20 @@ static bool ab_inst_ext, ab_on;  // (GPU address binding report: below, after g_
 static void ab_messenger_create(void);
 // LARECOMP_VK_VALIDATION=1: Khronos validation layer (MSYS2 package vulkan-validation-layers)
 // LARECOMP_VK_VALIDATION_STOP=1: require that layer and its callback, and exit nonzero on the first error.
+// (LARECOMP_RDOC_FRAME: a debug name on a Vulkan object - the game's shader addresses on modules, for RenderDoc)
+void vk_debug_name(uint64_t handle, VkObjectType type, const char *name) {
+    static int on = -1;
+    static PFN_vkSetDebugUtilsObjectNameEXT f;
+    if (on < 0) {
+        on = getenv("LARECOMP_RDOC_FRAME") != NULL;
+        if (on) f = (PFN_vkSetDebugUtilsObjectNameEXT)vkGetInstanceProcAddr(g_vk.inst, "vkSetDebugUtilsObjectNameEXT");
+        if (on && !f) { LOG("[rdoc] no vkSetDebugUtilsObjectNameEXT: objects unnamed\n"); on = 0; }
+    }
+    if (!on || !handle) return;
+    VkDebugUtilsObjectNameInfoEXT ni = {.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT, .objectType = type,
+                                        .objectHandle = handle, .pObjectName = name};
+    f(g_vk.dev, &ni);
+}
 static bool validating;  // the validation layer is on (validation_exit)
 static void create_instance(void) {
     Uint32 n_sdl = 0;
@@ -2081,11 +2095,16 @@ void backend_present_now(NvnTexture *t, uint64_t frame) {
     }
 }
 
+// LARECOMP_RDOC_FRAME=<frame>[,<count>]: a RenderDoc capture of the frames after that one (count: how many, 1 apart by
+// default; LARECOMP_RDOC_EVERY=<n> frames apart), into build/rdoc/smo_*.rdc - only when the exe was started under
+// RenderDoc (renderdoccmd capture / qrenderdoc: its renderdoc.dll is loaded). tools/rdoc_run.sh runs one.
+void rdoc_frame(uint64_t frame);  // (rdoc.c)
 static _Atomic long debug_frames_at, debug_frames_n;  // (present_hooks: the frames to dump; debug_frame_after_present)
 void debug_frame_after_present(uint64_t frame);
 // The game thread's side of a present: the frame counters and the per-frame hooks (input, pacing, test hooks).
 static void present_hooks(void) {
     total_frames++;
+    rdoc_frame(total_frames);
     pace_frame();  // (pace.c: the game's 30 fps mode when frames don't fit 60)
     extern void input_frame(uint64_t frame);
     input_frame(total_frames);
