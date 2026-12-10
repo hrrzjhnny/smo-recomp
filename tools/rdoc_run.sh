@@ -23,5 +23,5 @@ for t in $(seq 1 600); do
   [ "$n" -ge "$want" ] && { sleep 8; break; }   # (let the last capture finish writing)
   kill -0 $pid 2>/dev/null || break
 done
-taskkill //F //IM smo.exe >/dev/null 2>&1; wait $pid 2>/dev/null; sleep 2
+[ -r /proc/$pid/winpid ] && taskkill //F //T //PID $(cat /proc/$pid/winpid) >/dev/null 2>&1; wait $pid 2>/dev/null; sleep 2
 ls -la build/rdoc/*.rdc 2>/dev/null | tail -${COUNT:-1}
