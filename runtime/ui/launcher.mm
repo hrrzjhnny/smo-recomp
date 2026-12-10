@@ -87,15 +87,14 @@ static void save_png(id<MTLTexture> tex, const char *path) {
 }
 #endif
 
-// The version of a main module's build id: NULL = not Pokémon Violet 4.0.0 (runtime/game_identity.h). Link's
-// Awakening, Z-A and Legends: Arceus builds used to pass here too, so another recomp's extracted/ in the data folder
-// counted as set up ("Compile now" on Arceus's files, issue #1): they are refused now, by name.
+// The version of a main module's build id: NULL = not Super Mario Odyssey 1.3.0 (runtime/game_identity.h): another
+// game's or version's extracted/ in the data folder never counts as set up.
 static const char *build_version(const uint8_t id[8]) { return game_identity_supported(id); }
 // Set up from the player's .xci / .nsp and keys by the bundled tools/zaimport (romfs.bin + aoc/, no romfs/ copy), or
 // from an extracted exefs + romfs (a romfs/ folder): every supported build is a packaged one (no region_common/)
 static bool build_is_za(const uint8_t id[8]) { return build_version(id) != NULL; }
 // The release tag this build is (also names the release files; Makefile / tools/bundle_macos.sh / make_dmg.sh read
-// it): PokeV-Recomp's v<major>.<minor>.<patch> (didslima/PokeV-Recomp releases).
+// it): SMO-Recomp's v<major>.<minor>.<patch> (hrrzjhnny/smo-recomp releases).
 #define LARECOMP_VERSION "v0.9.0"
 extern "C" const char *rt_version(void) { return LARECOMP_VERSION; }  // (runtime/main.c: the log's first line)
 extern "C" const char *larecomp_version(void) { return LARECOMP_VERSION; }  // (the shader caches' tag)
@@ -112,9 +111,9 @@ static void lang_update(void) { g_pt = settings_ui_portuguese(); }  // (runtime/
 // The start screen asks GitHub for the project's releases once per launch (a background curl, which macOS and
 // Windows 10+ ship) and offers the best one if it outranks this build: any v<x.y.z> above every beta, betas by
 // number; other tags are ignored. Offline / no curl / anything unexpected: nothing is shown.
-// (PokeV-Recomp's own releases: until v0.0.15 this asked ZA Recomp's, so the start screen offered another project's
+// (SMO-Recomp's own releases: until v0.0.15 this asked ZA Recomp's, so the start screen offered another project's
 // versions as updates)
-#define RELEASE_PAGE "https://github.com/didslima/PokeV-Recomp/releases/tag/"
+#define RELEASE_PAGE "https://github.com/hrrzjhnny/smo-recomp/releases/tag/"
 
 // "Beta 2" / "1.0.0" (with_word: "Version 1.0.0")
 static std::string tag_label(const std::string &t, bool with_word) {
@@ -129,7 +128,7 @@ static std::string g_update_tag;  // a newer release's tag (g_update_lock)
 static std::string g_update_url;  // its Windows zip (browser_download_url: the download counts on GitHub as a click)
 static long long g_update_size;
 static pthread_mutex_t g_update_lock = PTHREAD_MUTEX_INITIALIZER;
-#define UPDATE_ASSET "PokeV-Recomp-windows-x64.zip"
+#define UPDATE_ASSET "SMO-Recomp-windows-x64.zip"
 
 // ------------------------------------------------------------------ updater (Windows, #75)
 // "Update now" on the start screen: the release's zip from GitHub (its own download link - counted there like a click,
@@ -176,7 +175,7 @@ static void *upd_thread(void *) {
     } else {
         g_upd_zip = zip;
         std::string curl = sys + "curl.exe";
-        const char *av[] = {curl.c_str(), "-fsSL", "--retry", "2", "--max-time", "1800", "-A", "PokeV-Recomp/" LARECOMP_VERSION,
+        const char *av[] = {curl.c_str(), "-fsSL", "--retry", "2", "--max-time", "1800", "-A", "SMO-Recomp/" LARECOMP_VERSION,
                             "-o", zip.c_str(), url.c_str(), NULL};
         PlatProc p = plat_spawn(av, NULL, false);
         if (!p || plat_proc_wait(p, true) != 0) return upd_fail("the download didn't finish"), (void *)NULL;
@@ -189,7 +188,7 @@ static void *upd_thread(void *) {
         if (!p || plat_proc_wait(p, true) != 0) return upd_fail("the zip couldn't be unpacked"), (void *)NULL;
     }
     fs::path src = u8p(work) / u8p("ZA Recomp");
-    if (!fs::exists(src / "PokeV-Recomp.exe") && !fs::exists(src / "lasrecomp.exe")) return upd_fail("the zip isn't a PokeV-Recomp release"), (void *)NULL;
+    if (!fs::exists(src / "SMO-Recomp.exe") && !fs::exists(src / "lasrecomp.exe")) return upd_fail("the zip isn't a SMO-Recomp release"), (void *)NULL;
     g_upd_state = UPD_INSTALL;
     // every file first: a half-moved update would mix two versions - moves only once the list is complete
     std::vector<fs::path> files;
@@ -268,13 +267,7 @@ static std::string resolve_slot_dir(const char *slot) {
     return game_identity_resolve_dir(slot, buf, sizeof buf);
 }
 
-static const char *active_slot_name(void) {
-    const GameIdentity *gid = game_identity_for_dir(g_root.c_str());
-    if (gid && gid->slot) return gid->slot;
-    if (g_root.rfind("games/scarlet", 0) == 0 || g_root.rfind("games\\scarlet", 0) == 0) return "scarlet";
-    if (g_root.rfind("games/violet", 0) == 0 || g_root.rfind("games\\violet", 0) == 0) return "violet";
-    return game_identity_active_slot(g_settings.active_game, NULL);
-}
+static const char *active_slot_name(void) { return GAME_SLOT; }  // (one game: runtime/game_identity.h)
 
 static bool file_exists(const std::string &p) {
     struct stat st;
@@ -356,11 +349,11 @@ static const char *fail_head(int k, bool pt) {
 static const char *fail_hint(int k, bool pt) {
     static const char *const en[] = {
         "",
-        "Choose the folder with your Pok\xc3\xa9mon Violet extracted (exefs and romfs folders), or with your "
+        "Choose the folder with your Super Mario Odyssey extracted (exefs and romfs folders), or with your "
         "dump (.xci / .nsp) and your prod.keys.",
-        "Pok\xc3\xa9mon Violet's base game isn't among those files. Choose the folder with your own dump.",
+        "Super Mario Odyssey's base game isn't among those files. Choose the folder with your own dump.",
         "Make sure there's about 12 GB free and try again.",
-        "PokeV-Recomp runs version 4.0.0 of the game (base game + update v786432).",
+        "SMO-Recomp runs version 1.3.0 of the game (base game + update v393216).",
         "Some files are missing. Choose the folder again; if it happens again, dump the game again.",
         "Make sure there's about 4 GB free and try again. If it keeps happening, report it on GitHub.",
         "Put the prod.keys (and title.keys) dumped from your own Switch in the folder with the game files. Any file "
@@ -368,11 +361,11 @@ static const char *fail_hint(int k, bool pt) {
         "The full reason is in lasrecomp.log next to the program."};
     static const char *const ptb[] = {
         "",
-        "Escolha a pasta com o seu Pokémon Violet extraído (pastas exefs e romfs), ou com o seu dump (.xci / .nsp) "
+        "Escolha a pasta com o seu Super Mario Odyssey extraído (pastas exefs e romfs), ou com o seu dump (.xci / .nsp) "
         "e o seu prod.keys.",
-        "O jogo base de Pokémon Violet não está entre esses arquivos. Escolha a pasta com o seu próprio dump.",
+        "O jogo base de Super Mario Odyssey não está entre esses arquivos. Escolha a pasta com o seu próprio dump.",
         "Veja se há uns 12 GB livres e tente de novo.",
-        "O PokeV-Recomp roda a versão 4.0.0 do jogo (jogo base + atualização v786432).",
+        "O SMO-Recomp roda a versão 1.3.0 do jogo (jogo base + atualização v393216).",
         "Faltam arquivos. Escolha a pasta de novo; se acontecer outra vez, faça o dump do jogo de novo.",
         "Veja se há uns 4 GB livres e tente de novo. Se continuar, avise no GitHub.",
         "Coloque o prod.keys (e o title.keys) do seu próprio Switch na pasta dos arquivos do jogo. Qualquer nome serve "
@@ -425,7 +418,7 @@ static std::string build_id_detail(const std::string &main_path) {
     if (!read_build_id(main_path, id)) return "";
     char what[128];
     game_identity_describe(id, what, sizeof what);
-    fprintf(stderr, "[launcher] %s: %s, not Pok\xc3\xa9mon Violet 4.0.0 - refused\n", main_path.c_str(), what);
+    fprintf(stderr, "[launcher] %s: %s, not Super Mario Odyssey 1.3.0 - refused\n", main_path.c_str(), what);
     return std::string(TR("These files are ", "Esses arquivos são de ")) + what + ".";
 }
 
@@ -562,7 +555,7 @@ static bool import_packages(const std::vector<std::string> &pkgs, const std::str
     char tool[1100];
     if (!rt_resource("zaimport/zaimport" PLAT_EXE_SUFFIX, "build/zaimport/zaimport" PLAT_EXE_SUFFIX,
                      tool, sizeof tool)) {
-        err = "the game file importer is missing from this copy of PokeV-Recomp";
+        err = "the game file importer is missing from this copy of SMO-Recomp";
         return false;
     }
     std::string log = g_root + "/import.log";
@@ -785,7 +778,7 @@ static bool build_game_code(void) {
     if (jobs < 1) jobs = 1;
     if (jobs > 10) jobs = 10;
     GameBuildOpts o = {build_progress, jobs, build_cancelled};
-    // (only Pokémon Violet 4.0.0's code is ever compiled: every path here checked it already - this is the last
+    // (only Super Mario Odyssey 1.3.0's code is ever compiled: every path here checked it already - this is the last
     // word, so no other game's files in the data folder can reach the generator, issue #1)
     if (!build_id_ok(g_root + "/exefs/main")) {
         set_failure(FAIL_VERSION, build_id_detail(g_root + "/exefs/main"));
@@ -815,7 +808,7 @@ static void *extract_thread(void *) {
     std::string exefs, romfs;
     std::vector<std::string> pkgs;
     bool unusable = false;  // (game packages rather than its files)
-    {   // the data folder holds another recomp's game files (its folder used as PokeV-Recomp's: LARECOMP_DATA_ROOT,
+    {   // the data folder holds another recomp's game files (its folder used as SMO-Recomp's: LARECOMP_DATA_ROOT,
         // data_root.txt, or started from inside it): nothing is deleted, imported over or compiled there (issue #1)
         char what[160];
         if (rt_game_files_foreign(g_root.c_str(), what, sizeof what)) {
@@ -823,8 +816,8 @@ static void *extract_thread(void *) {
                     g_root.c_str(), what);
             set_failure(FAIL_VERSION, std::string(TR("The data folder holds ", "A pasta de dados tem os arquivos de ")) +
                                           what + TR("'s files, from another app: they are left as they are. Start "
-                                                    "PokeV-Recomp with its own data folder.", ", de outro programa: eles "
-                                                    "ficam como estão. Abra o PokeV-Recomp com a pasta de dados dele."));
+                                                    "SMO-Recomp with its own data folder.", ", de outro programa: eles "
+                                                    "ficam como estão. Abra o SMO-Recomp com a pasta de dados dele."));
             goto done;
         }
     }
@@ -984,9 +977,10 @@ static bool copy_save_tree(const std::string &src, const std::string &dst) {
 static std::string system_tar(void);
 static bool run_tool(const std::vector<const char *> &args, const char *log);
 static std::string save_root_for_slot(const char *slot) {
+    (void)slot;
     const char *sd = getenv("LARECOMP_SAVE_DIR");
     if (sd && *sd) return std::string(sd);
-    return (slot && !strcmp(slot, "scarlet")) ? "save/scarlet" : "save";
+    return "save/" GAME_SLOT;
 }
 static std::string save_slot0_for_slot(const char *slot) { return save_root_for_slot(slot) + "/save_0"; }
 static std::string save_root_dir(void) {
@@ -1001,21 +995,9 @@ static void ensure_save_root(const std::string &root) {
     mkdir("save", 0755);
     if (root != "save") mkdir(root.c_str(), 0755);
 }
-static std::string g_saves_slot;  // independent game selected in Saves ("violet" / "scarlet")
-static std::string g_files_slot;  // independent game selected in Files ("violet" / "scarlet")
-static std::string g_cheats_slot; // independent game selected in Cheats ("violet" / "scarlet")
-static const char *saves_slot_name(void) {
-    if (g_saves_slot != "violet" && g_saves_slot != "scarlet") g_saves_slot = active_slot_name();
-    return g_saves_slot.c_str();
-}
-static const char *files_slot_name(void) {
-    if (g_files_slot != "violet" && g_files_slot != "scarlet") g_files_slot = active_slot_name();
-    return g_files_slot.c_str();
-}
-static const char *cheats_slot_name(void) {
-    if (g_cheats_slot != "violet" && g_cheats_slot != "scarlet") g_cheats_slot = active_slot_name();
-    return g_cheats_slot.c_str();
-}
+// (Saves and Files: the one game)
+static const char *saves_slot_name(void) { return GAME_SLOT; }
+static const char *files_slot_name(void) { return GAME_SLOT; }
 static void import_save() {
     pthread_mutex_lock(&g_lock);
     std::string pick;
@@ -1224,24 +1206,13 @@ static std::string fmt_size(unsigned long long n) {
 // the same file), each on unless it's in mods_off. Installed from a downloaded archive (.zip / .rar / .7z, by the
 // system's tar) or a folder: the folder holding a romfs/ (or an arc/ - a romfs without its own folder) in it becomes
 // mods/<name>/romfs. Mods of the game's code (exefs, IPS patches, cheats) are refused: this port has no such layer.
-struct ModEntry { std::string name; bool on; bool violet; bool scarlet; int files; };
+struct ModEntry { std::string name; bool on; int files; };
 static std::vector<ModEntry> g_mods;
 static pthread_mutex_t g_mod_lock = PTHREAD_MUTEX_INITIALIZER;
 static std::string g_mod_pick, g_mod_msg;  // a pick waiting to install; the last install's result
 static std::string g_mod_installed;        // its folder name, for the UI thread to put first (g_mod_lock)
 static bool g_mod_failed;
 static std::atomic<bool> g_mod_busy{false}, g_mods_changed{true};
-
-// The Brazilian Portuguese translation by PKG Traduções (https://pkgtraducoes.com.br/): not shipped with the port (its
-// files are the game's texts), installed like any mod from the archive they publish - the Mods page offers their
-// download and credits them, as they asked in exchange for the permission. LARECOMP_PTBR_URL overrides the link.
-#define PTBR_DOWNLOAD_URL "https://drive.google.com/drive/folders/1Z_AzEoPSfvaUxr23TY9Lq2DbLgGoBmES"
-#define PTBR_SITE_URL "https://pkgtraducoes.com.br/"
-static bool mod_is_ptbr(const std::string &n) {  // (a folder named after a Portuguese translation: "Tradução PT-BR"...)
-    std::string l = n;
-    for (auto &c : l) c = (char)tolower((unsigned char)c);
-    return l.find("tradu") != std::string::npos || l.find("pt-br") != std::string::npos || l.find("ptbr") != std::string::npos;
-}
 
 static void mods_reload(void) {
     std::vector<std::string> names;
@@ -1267,22 +1238,16 @@ static void mods_reload(void) {
     g_mods.clear();
     for (auto &n : ordered)
         g_mods.push_back({n, !settings_list_has(g_settings.mods_off, n.c_str()),
-                          !settings_list_has(g_settings.mods_violet_off, n.c_str()),
-                          !settings_list_has(g_settings.mods_scarlet_off, n.c_str()),
                           count_files("mods/" + n + "/romfs")});
 }
 static void mods_store(void) {
-    std::string order, off, v_off, s_off;
+    std::string order, off;
     for (auto &m : g_mods) {
         order += (order.empty() ? "" : "|") + m.name;
         if (!m.on) off += (off.empty() ? "" : "|") + m.name;
-        if (!m.violet) v_off += (v_off.empty() ? "" : "|") + m.name;
-        if (!m.scarlet) s_off += (s_off.empty() ? "" : "|") + m.name;
     }
     snprintf(g_settings.mods_order, sizeof g_settings.mods_order, "%s", order.c_str());
     snprintf(g_settings.mods_off, sizeof g_settings.mods_off, "%s", off.c_str());
-    snprintf(g_settings.mods_violet_off, sizeof g_settings.mods_violet_off, "%s", v_off.c_str());
-    snprintf(g_settings.mods_scarlet_off, sizeof g_settings.mods_scarlet_off, "%s", s_off.c_str());
     settings_save();
 }
 
@@ -1337,8 +1302,8 @@ static void *mod_install_thread(void *) {
         bool exefs = false;
         std::string romfs = find_mod_romfs(base, 0, exefs);
         if (romfs.empty()) {
-            msg = exefs ? TR("This mod changes the game's code (exefs/pchtxt). Performance mods like 60 FPS are already built into PokeV-Recomp! For visual mods, use RomFS.",
-                             "Esse mod altera o código binário (exefs/pchtxt). Ajustes como 60 FPS já são nativos do PokeV-Recomp! Para texturas e modelos, use mods com RomFS.")
+            msg = exefs ? TR("This mod changes the game's code (exefs/pchtxt). Performance mods like 60 FPS are already built into SMO-Recomp! For visual mods, use RomFS.",
+                             "Esse mod altera o código binário (exefs/pchtxt). Ajustes como 60 FPS já são nativos do SMO-Recomp! Para texturas e modelos, use mods com RomFS.")
                         : TR("No romfs folder in it: this doesn't look like a mod of the game's files.",
                              "Não tem pasta romfs: não parece um mod dos arquivos do jogo.");
             goto done;
@@ -1385,7 +1350,7 @@ static void SDLCALL picked_mod(void *, const char *const *files, int) {
     if (files && files[0]) mod_install(files[0]);
 }
 
-// ------------------------------------------------------------------ saves (save/save_0 for Violet, save/scarlet/save_0 for Scarlet)
+// ------------------------------------------------------------------ saves (save/smo/save_0)
 struct SaveBackup { std::string dir; time_t when; };
 static std::vector<SaveBackup> g_backups;
 static time_t g_save_time;
@@ -1467,289 +1432,6 @@ static void save_export(void) {
                     : TR("The save couldn't be exported (save/.export.log says why).",
                          "Não deu para exportar o save (o motivo está em save/.export.log).");
     fprintf(stderr, "[launcher] save export to %s: %s\n", out.c_str(), ok ? "ok" : "failed");
-}
-
-// ------------------------------------------------------------------ cheats (save-backed via zaimport --cheat / PKHeX.Core)
-extern "C" int game_in_play(void);
-enum { CHEAT_CAT_ALL = 0, CHEAT_CAT_ITEMS = 1, CHEAT_CAT_TRAINING = 2, CHEAT_CAT_TMS = 3 };
-struct CheatEntry {
-    const char *id;
-    int category;
-    const char *name_en, *name_pt;
-    const char *desc_en, *desc_pt;
-    bool has_qty;
-    int default_qty, max_qty;
-    bool supported;
-    int qty;
-    bool applied;
-    bool toggle;  // ON/OFF read from the save (zaimport --query), not a quantity; left out of "Apply all in category"
-};
-static CheatEntry g_cheats[] = {
-    {"master_ball", CHEAT_CAT_ITEMS, "Master Balls", "Master Balls",
-     "Set Master Ball quantity in your Balls pocket (1-999).", "Define a quantidade de Master Balls na mochila (1-999).",
-     true, 99, 999, true, 99, false},
-    {"shiny_charm", CHEAT_CAT_ITEMS, "Shiny Charm", "Shiny Charm",
-     "Adds the Shiny Charm to your Key Items. Can be turned off only while the Paldea Pokédex is incomplete.",
-     "Adiciona o Shiny Charm aos Itens-chave. Só pode ser desligado enquanto a Pokédex de Paldea estiver incompleta.",
-     false, 1, 1, true, 1, false, true},
-    {"gold_bottle_cap", CHEAT_CAT_ITEMS, "Golden Bottle Caps", "Tampas Douradas",
-     "Set Gold Bottle Cap quantity for Hyper Training (1-999).", "Define a quantidade de Gold Bottle Caps para Hyper Training (1-999).",
-     true, 99, 999, true, 99, false},
-    {"rare_candy", CHEAT_CAT_TRAINING, "Rare Candies", "Rare Candies",
-     "Set Rare Candy quantity in your Items pocket (1-999).", "Define a quantidade de Rare Candies na mochila (1-999).",
-     true, 99, 999, true, 99, false},
-    {"exp_candy_xs", CHEAT_CAT_TRAINING, "Exp. Candies XS", "Exp. Candies XS",
-     "Set Exp. Candy XS quantity in your Items pocket (1-999); replaces the current amount, not added to it.",
-     "Define a quantidade de Exp. Candy XS na mochila (1-999); substitui a quantidade atual, não soma.",
-     true, 99, 999, true, 99, false},
-    {"exp_candy_s", CHEAT_CAT_TRAINING, "Exp. Candies S", "Exp. Candies S",
-     "Set Exp. Candy S quantity in your Items pocket (1-999); replaces the current amount, not added to it.",
-     "Define a quantidade de Exp. Candy S na mochila (1-999); substitui a quantidade atual, não soma.",
-     true, 99, 999, true, 99, false},
-    {"exp_candy_m", CHEAT_CAT_TRAINING, "Exp. Candies M", "Exp. Candies M",
-     "Set Exp. Candy M quantity in your Items pocket (1-999); replaces the current amount, not added to it.",
-     "Define a quantidade de Exp. Candy M na mochila (1-999); substitui a quantidade atual, não soma.",
-     true, 99, 999, true, 99, false},
-    {"exp_candy_l", CHEAT_CAT_TRAINING, "Exp. Candies L", "Exp. Candies L",
-     "Set Exp. Candy L quantity in your Items pocket (1-999); replaces the current amount, not added to it.",
-     "Define a quantidade de Exp. Candy L na mochila (1-999); substitui a quantidade atual, não soma.",
-     true, 99, 999, true, 99, false},
-    {"exp_candy_xl", CHEAT_CAT_TRAINING, "Exp. Candies XL", "Exp. Candies XL",
-     "Set Exp. Candy XL quantity in your Items pocket (1-999); replaces the current amount, not added to it.",
-     "Define a quantidade de Exp. Candy XL na mochila (1-999); substitui a quantidade atual, não soma.",
-     true, 99, 999, true, 99, false},
-    {"ability_capsule", CHEAT_CAT_TRAINING, "Ability Capsules", "Cápsulas de Habilidade",
-     "Set Ability Capsule quantity to switch standard abilities (1-999).", "Define a quantidade de Ability Capsules para trocar habilidades padrão (1-999).",
-     true, 99, 999, true, 99, false},
-    {"ability_patch", CHEAT_CAT_TRAINING, "Ability Patches", "Patches de Habilidade",
-     "Set Ability Patch quantity to switch Hidden Abilities (1-999).", "Define a quantidade de Ability Patches para trocar habilidades ocultas (1-999).",
-     true, 99, 999, true, 99, false},
-    {"all_tms", CHEAT_CAT_TMS, "All TMs", "Todas as TMs",
-     "Unlock all legal Technical Machines for your save revision with at least this quantity (1-999).",
-     "Desbloqueia todas as TMs legais para a revisão do seu save com pelo menos esta quantidade (1-999).",
-     true, 1, 999, true, 1, false},
-};
-static int g_cheat_cat = CHEAT_CAT_ALL;
-static char g_cheat_search[64] = "";
-static std::string g_cheat_msg;
-static bool g_cheat_failed;
-
-// Parse a manually entered cheat quantity; rejects empty/non-digit/non-positive text (keeps current_qty)
-// and clamps values above max_qty to max_qty.
-static int cheat_parse_clamp_qty(const char *text, int current_qty, int max_qty) {
-    if (!text) return current_qty;
-    while (*text == ' ' || *text == '\t') text++;
-    if (!*text) return current_qty;
-    long long val = 0;
-    for (const char *p = text; *p; p++) {
-        if (*p == ' ' || *p == '\t') {
-            while (*p == ' ' || *p == '\t') p++;
-            if (*p) return current_qty;
-            break;
-        }
-        if (*p < '0' || *p > '9') return current_qty;
-        val = val * 10 + (*p - '0');
-        if (val > max_qty) return max_qty;
-    }
-    if (val < 1) return current_qty;
-    return (int)val;
-}
-
-// Copy current save_0 into backup-YYYYMMDD-HHMMSS without removing save_0 (so Saves tab can restore it anytime).
-static bool cheat_backup_save(const std::string &slot, std::string &backup_dir) {
-    backup_dir.clear();
-    std::string sr = save_root_for_slot(slot.c_str()), s0 = sr + "/save_0";
-    if (!is_dir(s0.c_str()) || !file_exists(s0 + "/main")) return false;
-    ensure_save_root(sr);
-    char name[64];
-    time_t now = time(NULL);
-    strftime(name, sizeof name, "backup-%Y%m%d-%H%M%S", localtime(&now));
-    std::string base = sr + "/" + name;
-    backup_dir = base;
-    for (int i = 2; file_exists(backup_dir); i++) backup_dir = base + "-" + std::to_string(i);
-    return copy_save_tree(s0, backup_dir);
-}
-
-// The Shiny Charm toggle's state, read from the save itself (zaimport --cheat --query shiny_charm: read-only) whenever
-// the selected game or its save file changes, and after every edit. Nothing is offered while it can't be read: no OFF
-// from a presumed state. can_remove comes from zaimport (owned, and the Paldea Pokédex known to be incomplete).
-struct CheatToggleState {
-    std::string key;  // slot | save size | save mtime: re-queried when it changes
-    bool valid, owned, dex_known, dex_complete, can_remove;
-    std::string err;
-};
-static CheatToggleState g_shiny_state;
-
-// Parses "state: owned=1 pokedex_known=1 pokedex_complete=0 can_remove=1 ..."; false unless every field is there.
-static bool cheat_parse_state(const char *line, CheatToggleState &st) {
-    if (!line || strncmp(line, "state:", 6)) return false;
-    struct { const char *name; bool *dst; } f[4] = {{"owned=", &st.owned}, {"pokedex_known=", &st.dex_known},
-                                                    {"pokedex_complete=", &st.dex_complete}, {"can_remove=", &st.can_remove}};
-    for (auto &e : f) {
-        const char *p = strstr(line, e.name);
-        if (!p) return false;
-        p += strlen(e.name);
-        if (*p != '0' && *p != '1') return false;
-        *e.dst = *p == '1';
-    }
-    // (never trust a remove the helper didn't vouch for)
-    if (st.can_remove && !(st.owned && st.dex_known && !st.dex_complete)) return false;
-    return true;
-}
-
-// Runs the save helper with args (after "--cheat --save <main> --game <slot>"); returns its exit status (-1 when it
-// couldn't start) and its last output line.
-static int cheat_run_tool(const char *slot, const std::vector<const char *> &extra, std::string &last_line) {
-    last_line.clear();
-    std::string sr = save_root_for_slot(slot), main_path = sr + "/save_0/main";
-    char tool[1100];
-    if (!rt_resource("zaimport/zaimport" PLAT_EXE_SUFFIX, "build/zaimport/zaimport" PLAT_EXE_SUFFIX, tool, sizeof tool)) {
-        last_line = "error: save editor helper (zaimport) is missing";
-        return -1;
-    }
-    std::string log = sr + "/.cheat-query.log";
-    std::vector<const char *> argv = {tool, "--cheat", "--save", main_path.c_str(), "--game", slot};
-    for (const char *a : extra) argv.push_back(a);
-    argv.push_back(NULL);
-    PlatProc p = plat_spawn(argv.data(), log.c_str(), false);
-    if (!p) {
-        last_line = "error: failed to start the save editor helper";
-        return -1;
-    }
-    int r = plat_proc_wait(p, true);
-    if (FILE *f = fopen(log.c_str(), "rb")) {
-        char buf[2048];
-        size_t k = fread(buf, 1, sizeof buf - 1, f);
-        fclose(f);
-        buf[k] = 0;
-        while (k && (buf[k - 1] == '\n' || buf[k - 1] == '\r')) buf[--k] = 0;
-        char *nl = strrchr(buf, '\n');
-        last_line = nl ? nl + 1 : buf;
-    }
-    remove(log.c_str());
-    return r;
-}
-
-static void cheat_refresh_shiny(const char *slot, bool force) {
-    std::string s0 = save_slot0_for_slot(slot), main_path = s0 + "/main";
-    struct stat sb;
-    std::string key = std::string(slot) + "|";
-    if (stat(main_path.c_str(), &sb) == 0) key += std::to_string((long long)sb.st_size) + "|" + std::to_string((long long)sb.st_mtime);
-    if (!force && key == g_shiny_state.key) return;
-    CheatToggleState st = {};
-    st.key = key;
-    pthread_mutex_lock(&g_lock);
-    bool job_busy = !g_job.empty();
-    pthread_mutex_unlock(&g_lock);
-    if (!file_exists(main_path)) {
-        st.err = TR("No save file found for this game yet.", "Nenhum save encontrado para este jogo ainda.");
-    } else if (game_in_play() || job_busy) {
-        st.key.clear();  // (try again once the game is closed)
-        st.err = TR("Close the game to read the save.", "Feche o jogo para ler o save.");
-    } else {
-        std::string last;
-        int r = cheat_run_tool(slot, {"--query", "shiny_charm"}, last);
-        if (r == 0 && cheat_parse_state(last.c_str(), st)) {
-            st.valid = true;
-        } else {
-            st = {};
-            st.key = key;
-            st.err = std::string(TR("Couldn't read the save: ", "Não foi possível ler o save: ")) +
-                     (!strncmp(last.c_str(), "error: ", 7) ? last.c_str() + 7 : (last.empty() ? "unknown error" : last.c_str()));
-        }
-        fprintf(stderr, "[launcher] shiny charm state (%s): %s\n", slot, last.c_str());
-    }
-    g_shiny_state = st;
-}
-
-static bool cheats_apply(const char *slot, const std::vector<int> &indices, const char *remove_id = NULL) {
-    g_cheat_failed = true;
-    if (indices.empty() && !remove_id) {
-        g_cheat_msg = TR("No cheats selected in this view.", "Nenhum cheat selecionado nesta categoria.");
-        return false;
-    }
-    pthread_mutex_lock(&g_lock);
-    bool job_busy = !g_job.empty();
-    pthread_mutex_unlock(&g_lock);
-    if (game_in_play() || job_busy) {
-        g_cheat_msg = TR("Close the game and wait for setup to finish before editing saves.",
-                         "Feche o jogo e aguarde a preparação terminar antes de editar saves.");
-        return false;
-    }
-    std::string sr = save_root_for_slot(slot), s0 = sr + "/save_0", main_path = s0 + "/main";
-    if (!file_exists(main_path)) {
-        g_cheat_msg = TR("No save file found for this game yet. Launch and save at least once first.",
-                         "Nenhum arquivo de save encontrado para este jogo. Abra e salve pelo menos uma vez antes.");
-        return false;
-    }
-    char tool[1100];
-    if (!rt_resource("zaimport/zaimport" PLAT_EXE_SUFFIX, "build/zaimport/zaimport" PLAT_EXE_SUFFIX, tool, sizeof tool)) {
-        g_cheat_msg = TR("Save editor helper (zaimport) is missing from this build.",
-                         "O utilitário de edição de save (zaimport) não foi encontrado nesta build.");
-        return false;
-    }
-    std::string backup_dir;
-    if (!cheat_backup_save(slot, backup_dir)) {
-        g_cheat_msg = TR("Could not create automatic save backup: nothing was modified.",
-                         "Não foi possível criar o backup automático do save: nada foi alterado.");
-        return false;
-    }
-
-    std::vector<std::string> specs;
-    if (remove_id) specs.push_back(remove_id);
-    for (int idx : indices) {
-        if (idx < 0 || idx >= (int)(sizeof g_cheats / sizeof *g_cheats) || !g_cheats[idx].supported) continue;
-        int q = g_cheats[idx].qty;
-        if (q < 1) q = 1;
-        if (q > g_cheats[idx].max_qty) q = g_cheats[idx].max_qty;
-        g_cheats[idx].qty = q;
-        specs.push_back(std::string(g_cheats[idx].id) + ":" + std::to_string(q));
-    }
-    if (specs.empty()) {
-        g_cheat_msg = TR("No supported cheats selected.", "Nenhum cheat suportado selecionado.");
-        return false;
-    }
-
-    std::string log = sr + "/.cheat.log";
-    std::vector<const char *> argv = {tool, "--cheat", "--save", main_path.c_str(), "--game", slot};
-    for (auto &sp : specs) argv.push_back(remove_id ? "--remove" : "--apply"), argv.push_back(sp.c_str());
-    argv.push_back(NULL);
-
-    PlatProc p = plat_spawn(argv.data(), log.c_str(), false);
-    if (!p) {
-        g_cheat_msg = TR("Failed to start save editor helper.", "Falha ao iniciar o utilitário de edição de save.");
-        return false;
-    }
-    int r = plat_proc_wait(p, true);
-    char last[512] = "";
-    if (FILE *f = fopen(log.c_str(), "rb")) {
-        char buf[2048];
-        size_t k = fread(buf, 1, sizeof buf - 1, f);
-        fclose(f);
-        buf[k] = 0;
-        while (k && (buf[k - 1] == '\n' || buf[k - 1] == '\r')) buf[--k] = 0;
-        char *nl = strrchr(buf, '\n');
-        snprintf(last, sizeof last, "%s", nl ? nl + 1 : buf);
-    }
-    remove(log.c_str());
-
-    if (r != 0) {
-        const char *reason = !strncmp(last, "error: ", 7) ? last + 7 : (*last ? last : "unknown error");
-        g_cheat_msg = std::string(TR("Save validation/edit failed (original save untouched): ",
-                                     "Falha na validação/edição do save (save original intacto): ")) + reason;
-        return false;
-    }
-
-    for (int idx : indices) {
-        if (idx >= 0 && idx < (int)(sizeof g_cheats / sizeof *g_cheats) && g_cheats[idx].supported)
-            g_cheats[idx].applied = true;
-    }
-    g_save_scanned = false;
-    g_shiny_state.key.clear();  // (re-read from the edited save)
-    g_cheat_failed = false;
-    g_cheat_msg = std::string(TR("Applied and verified! Backup saved at: ",
-                                 "Aplicado e verificado! Backup salvo em: ")) + backup_dir;
-    return true;
 }
 
 // ------------------------------------------------------------------ screen
@@ -1846,16 +1528,20 @@ static void icon(ImDrawList *dl, int k, float cx, float cy, float size, ImU32 co
         break;
     }
 }
-// the project's mark: a hexagon with a Z (drawn: no image file)
+// the project's mark: a red cap with two eyes on a dark badge (drawn: no image file; tools/make_icon.py draws the
+// same emblem as the app icon - an original design, not the game's art)
 static void logo(ImDrawList *dl, float x, float y, float size) {
     float u = size / 30;
     auto Q = [&](float a, float b) { return P(x + a * u, y + b * u); };
-    dl->AddCircle(Q(15, 15), 13 * u, C_GOLD, 32, 2 * u * g_s);
-    dl->AddLine(Q(15, 2), Q(15, 28), C_GOLD, 1.5f * u * g_s);
-    dl->AddLine(Q(2, 15), Q(28, 15), C_GOLD, 1.5f * u * g_s);
-    ImVec2 a_pts[] = {Q(9.5f, 22), Q(15, 8), Q(20.5f, 22)};
-    dl->AddPolyline(a_pts, 3, C_TEXT, 0, 2.2f * u * g_s);
-    dl->AddLine(Q(11.5f, 17), Q(18.5f, 17), C_TEXT, 2.0f * u * g_s);
+    dl->AddCircleFilled(Q(15, 15), 15 * u * g_s, IM_COL32(16, 28, 52, 255), 40);
+    dl->AddCircle(Q(15, 15), 14 * u * g_s, C_GOLD, 40, 1.6f * u * g_s);
+    dl->PathArcTo(Q(14, 17.5f), 9 * u * g_s, 3.14159f, 2 * 3.14159f, 24);  // the crown: a half dome
+    dl->PathFillConvex(IM_COL32(220, 52, 52, 255));
+    dl->AddRectFilled(Q(4.5f, 17), Q(26.5f, 20.5f), IM_COL32(176, 34, 40, 255), 1.8f * u * g_s);  // the brim, out right
+    dl->AddEllipseFilled(Q(11, 13.2f), ImVec2(1.6f * u * g_s, 2.4f * u * g_s), IM_COL32(255, 255, 255, 255), 0, 16);
+    dl->AddEllipseFilled(Q(16, 13.2f), ImVec2(1.6f * u * g_s, 2.4f * u * g_s), IM_COL32(255, 255, 255, 255), 0, 16);
+    dl->AddCircleFilled(Q(11.4f, 13.6f), 0.8f * u * g_s, IM_COL32(20, 24, 40, 255), 12);
+    dl->AddCircleFilled(Q(16.4f, 13.6f), 0.8f * u * g_s, IM_COL32(20, 24, 40, 255), 12);
 }
 
 // A button. kind: primary (gold), secondary (glass), ghost (text), tab. w <= 0: as wide as its text. True when pressed.
@@ -1916,10 +1602,10 @@ static bool toggle(const char *id, bool *v, float x, float y) {
     return pressed;
 }
 
-// ---- the background: a night of our own for Pokémon Violet (a violet sky, an aurora, a crescent moon, a mountain with
-// a crater and a cyan light rising from it through rings and hexagons, a town's lights on the hills), drawn to cover the
-// window (a 1280 x 720 picture, cropped to the window's shape). No game artwork. tools/sv/make_icon.py draws the icon
-// from the same picture.
+// ---- the background: a dusk of our own over an open sea (a navy sky warming to the horizon, a low sun, slow clouds,
+// floating islands with waterfalls, a small hot-air balloon drifting, the sea's glints), drawn to cover the window (a
+// 1280 x 720 picture, cropped to the window's shape). No game artwork: nothing here is from Super Mario Odyssey.
+// tools/make_icon.py draws the app icon separately.
 static void draw_art(ImDrawList *dl, ImVec2 o, ImVec2 ds) {
     float k = fmaxf(ds.x / 1280, ds.y / 720);
     ImVec2 off(o.x + (ds.x - 1280 * k) / 2, o.y + (ds.y - 720 * k) / 2);
@@ -1930,62 +1616,61 @@ static void draw_art(ImDrawList *dl, ImVec2 o, ImVec2 ds) {
         for (int i = 0; i < n; i++) v[i] = A(p[i][0], p[i][1]);
         dl->AddConcavePolyFilled(v, n, col);
     };
-    band(0, 360, IM_COL32(9, 6, 24, 255), IM_COL32(26, 15, 58, 255));
-    band(360, 590, IM_COL32(26, 15, 58, 255), IM_COL32(52, 28, 96, 255));
-    band(590, 720, IM_COL32(52, 28, 96, 255), IM_COL32(78, 44, 120, 255));
-    for (int i = 0; i < 18; i++)  // (a soft violet aurora up left: stacked translucent discs)
-        dl->AddCircleFilled(A(320, 150), (640 - i * 34) * k, IM_COL32(124, 92, 255, 3), 64);
-    for (int i = 0; i < 12; i++)  // (its cyan edge)
-        dl->AddCircleFilled(A(150, 60), (420 - i * 30) * k, IM_COL32(64, 224, 232, 2), 64);
-    static const float stars[][4] = {{64, 48, 1.2f, .8f}, {142, 110, .9f, .6f}, {230, 36, 1.4f, .9f}, {318, 88, .8f, .5f},
-                                     {402, 22, 1.1f, .7f}, {470, 140, .9f, .5f}, {556, 64, 1.3f, .8f}, {640, 30, .8f, .6f},
-                                     {712, 118, 1, .6f}, {790, 52, 1.4f, .9f}, {860, 96, .9f, .5f}, {934, 28, 1.1f, .7f},
-                                     {1180, 60, 1.2f, .8f}, {1240, 132, .9f, .6f}, {1112, 210, .8f, .5f}, {96, 190, 1, .5f},
-                                     {276, 226, .8f, .4f}, {602, 198, .9f, .4f}, {760, 250, .8f, .4f}, {1004, 170, 1, .5f}};
     float tw = (float)ImGui::GetTime();
-    for (int i = 0; i < 20; i++) {  // (a slow twinkle)
-        float a = stars[i][3] * (0.75f + 0.25f * sinf(tw * 1.3f + i * 1.7f));
-        dl->AddCircleFilled(A(stars[i][0], stars[i][1]), stars[i][2] * k * 1.2f, IM_COL32(232, 226, 250, (int)(a * 255)));
+    band(0, 260, IM_COL32(8, 18, 44, 255), IM_COL32(22, 48, 92, 255));      // the sky: navy, then blue,
+    band(260, 430, IM_COL32(22, 48, 92, 255), IM_COL32(176, 104, 98, 255)); // warming to the horizon
+    band(430, 470, IM_COL32(176, 104, 98, 255), IM_COL32(242, 168, 92, 255));
+    for (int i = 0; i < 16; i++)  // the low sun's glow, right of centre
+        dl->AddCircleFilled(A(900, 458), (420 - i * 24) * k, IM_COL32(255, 186, 104, 6), 64);
+    dl->AddCircleFilled(A(900, 452), 46 * k, IM_COL32(255, 222, 150, 255), 64);
+    static const float stars[][3] = {{64, 40, 1.2f}, {150, 96, .9f}, {236, 30, 1.3f}, {330, 76, .8f}, {420, 22, 1.1f},
+                                     {520, 58, 1.2f}, {610, 26, .8f}, {700, 92, 1}, {1150, 46, 1.2f}, {1236, 110, .9f}};
+    for (int i = 0; i < 10; i++) {  // (the last stars, fading in and out)
+        float a = 0.5f + 0.3f * sinf(tw * 1.1f + i * 2.1f);
+        dl->AddCircleFilled(A(stars[i][0], stars[i][1]), stars[i][2] * k * 1.2f, IM_COL32(230, 236, 255, (int)(a * 255)));
     }
-    dl->AddCircleFilled(A(1060, 132), 38 * k, IM_COL32(244, 230, 191, 235), 48);  // crescent moon
-    dl->AddCircleFilled(A(1076, 120), 35 * k, IM_COL32(14, 9, 34, 255), 48);
-    static const short far_[][2] = {{0, 470}, {70, 440}, {150, 468}, {230, 420}, {300, 455}, {380, 430}, {470, 474},
-                                    {540, 446}, {610, 470}, {700, 452}, {1100, 460}, {1180, 440}, {1230, 418}, {1280, 446},
-                                    {1280, 720}, {0, 720}};
-    poly(far_, 16, IM_COL32(36, 22, 78, 255));  // the far range
-    for (int i = 0; i < 16; i++)  // a violet glow behind the mountain, low right
-        dl->AddCircleFilled(A(880, 560), (560 - i * 32) * k, IM_COL32(124, 92, 255, 5), 64);
-    dl->AddRectFilledMultiColor(A(872, 60), A(888, 440), IM_COL32(120, 226, 255, 0), IM_COL32(120, 226, 255, 0),
-                                IM_COL32(120, 226, 255, 80), IM_COL32(120, 226, 255, 80));  // the light rising from the crater
-    static const short massif[][2] = {{540, 720}, {560, 612}, {640, 560}, {700, 575}, {760, 500}, {800, 515}, {836, 440},
-                                      {852, 452}, {866, 428}, {880, 446}, {894, 428}, {910, 455}, {930, 445}, {975, 520},
-                                      {1010, 505}, {1070, 585}, {1120, 570}, {1210, 640}, {1280, 620}, {1280, 720}};
-    poly(massif, 20, IM_COL32(20, 11, 48, 255));  // the mountain, a crater at its top
-    static const short lit[][2] = {{866, 428}, {852, 452}, {836, 440}, {800, 515}, {824, 508}, {842, 470}, {856, 482},
-                                   {872, 438}};
-    poly(lit, 8, IM_COL32(46, 28, 98, 255));  // (its lit left face)
-    for (int i = 0; i < 16; i++)  // the glow at the crater's mouth
-        dl->AddCircleFilled(A(880, 440), (84 - i * 5) * k, IM_COL32(120, 226, 255, 5), 48);
-    float ring_a = 0.75f + 0.25f * sinf(tw * 0.9f);  // (the rings widen as they rise, inside a faint hexagon; a slow pulse)
-    dl->AddNgon(A(880, 300), 104 * k, IM_COL32(110, 230, 255, 34), 6, 1.5f * k);
-    dl->AddEllipse(A(880, 404), ImVec2(34 * k, 7 * k), IM_COL32(110, 230, 255, (int)(215 * ring_a)), 0, 40, 2 * k);
-    dl->AddEllipse(A(880, 352), ImVec2(48 * k, 10 * k), IM_COL32(110, 230, 255, (int)(150 * ring_a)), 0, 40, 2 * k);
-    dl->AddEllipse(A(880, 292), ImVec2(64 * k, 13 * k), IM_COL32(110, 230, 255, (int)(100 * ring_a)), 0, 48, 2 * k);
-    static const short hex[][4] = {{1012, 248, 22, 46}, {764, 214, 16, 38}, {1134, 330, 14, 34}, {690, 330, 10, 30}};
-    for (auto &x : hex) dl->AddNgon(A(x[0], x[1]), x[2] * k, IM_COL32(110, 230, 255, x[3]), 6, 1.5f * k);
-    dl->AddCircleFilled(A(880, 440), 4 * k, IM_COL32(214, 246, 255, 255));
-    static const short mid[][2] = {{0, 560}, {120, 530}, {260, 556}, {400, 522}, {540, 560}, {700, 604}, {860, 640},
-                                   {1280, 668}, {1280, 720}, {0, 720}};
-    poly(mid, 10, IM_COL32(22, 13, 52, 255));  // the hills in front, a town's lit windows on them
-    static const short win[][3] = {{96, 548, 8}, {116, 544, 5}, {134, 552, 7}, {236, 566, 6}, {258, 570, 9}, {282, 566, 5},
-                                   {372, 540, 7}, {394, 536, 9}, {416, 544, 6}, {438, 552, 8}, {508, 568, 5}, {530, 574, 8},
-                                   {596, 594, 6}, {640, 604, 7}};
-    for (auto &w : win) dl->AddRectFilled(A(w[0], w[1]), A(w[0] + 5, w[1] + 7), IM_COL32(242, 199, 102, w[2] * 26));
-    static const short near_[][2] = {{0, 640}, {160, 618}, {330, 646}, {520, 628}, {700, 655}, {900, 636}, {1080, 660},
-                                     {1280, 632}, {1280, 720}, {0, 720}};
-    poly(near_, 10, IM_COL32(9, 5, 24, 255));
-    for (int i = 0; i < 11; i++)
-        dl->AddCircleFilled(A(60 + i * 120.0f, i & 1 ? 696 : 690), 2 * k, IM_COL32(110, 230, 255, i & 1 ? 150 : 180));
+    auto cloud = [&](float x, float y, float s, ImU32 c) {  // (a cloud: four overlapping discs)
+        dl->AddCircleFilled(A(x, y), 22 * s * k, c, 32);
+        dl->AddCircleFilled(A(x + 26 * s, y - 10 * s), 28 * s * k, c, 32);
+        dl->AddCircleFilled(A(x + 58 * s, y), 24 * s * k, c, 32);
+        dl->AddCircleFilled(A(x + 30 * s, y + 6 * s), 22 * s * k, c, 32);
+    };
+    for (int i = 0; i < 5; i++) {  // slow clouds drifting right (wrapping round)
+        float x = fmodf(i * 300.0f + tw * (6 + i * 2), 1480.0f) - 160;
+        cloud(x, 150 + (i * 53) % 170, 0.8f + 0.25f * (i % 3), IM_COL32(244, 196, 186, 40 + i * 8));
+    }
+    static const short isl1[][2] = {{170, 300}, {330, 292}, {318, 318}, {290, 352}, {256, 380}, {232, 372}, {204, 344},
+                                    {180, 320}};
+    poly(isl1, 8, IM_COL32(30, 40, 66, 255));  // a floating island, up left
+    dl->AddRectFilled(A(168, 286), A(334, 300), IM_COL32(56, 92, 78, 255), 6 * k);  // (its grass)
+    dl->AddRectFilledMultiColor(A(296, 300), A(304, 430), IM_COL32(200, 226, 255, 150), IM_COL32(200, 226, 255, 150),
+                                IM_COL32(200, 226, 255, 0), IM_COL32(200, 226, 255, 0));  // (its waterfall, fading out)
+    static const short isl2[][2] = {{1030, 220}, {1130, 214}, {1122, 236}, {1098, 262}, {1074, 270}, {1050, 250}};
+    poly(isl2, 6, IM_COL32(34, 46, 76, 255));  // a smaller one, up right
+    dl->AddRectFilled(A(1028, 208), A(1134, 220), IM_COL32(60, 98, 84, 255), 5 * k);
+    {   // a small hot-air balloon, bobbing
+        float bx = 610 + 30 * sinf(tw * 0.15f), by = 236 + 8 * sinf(tw * 0.6f);
+        dl->AddCircleFilled(A(bx, by), 30 * k, IM_COL32(214, 72, 70, 255), 40);
+        dl->AddEllipseFilled(A(bx, by), ImVec2(10 * k, 30 * k), IM_COL32(244, 214, 120, 255), 0, 32);
+        dl->AddLine(A(bx - 20, by + 22), A(bx - 7, by + 50), IM_COL32(40, 30, 40, 255), 1.5f * k);
+        dl->AddLine(A(bx + 20, by + 22), A(bx + 7, by + 50), IM_COL32(40, 30, 40, 255), 1.5f * k);
+        dl->AddRectFilled(A(bx - 9, by + 50), A(bx + 9, by + 62), IM_COL32(120, 76, 50, 255), 2 * k);
+    }
+    static const short far_[][2] = {{0, 470}, {90, 446}, {180, 462}, {280, 438}, {360, 470}, {1060, 470}, {1140, 450},
+                                    {1220, 436}, {1280, 452}, {1280, 480}, {0, 480}};
+    poly(far_, 11, IM_COL32(52, 52, 88, 255));  // far islands on the horizon
+    band(470, 720, IM_COL32(28, 58, 98, 255), IM_COL32(6, 16, 36, 255));  // the sea
+    for (int i = 0; i < 18; i++) {  // the sun's path on the water: short warm strokes, narrowing towards us
+        float y = 476 + i * 13, hw = 44 - i * 1.6f + 6 * sinf(tw * 1.5f + i);
+        dl->AddRectFilled(A(900 - hw, y), A(900 + hw, y + 4), IM_COL32(255, 196, 120, 150 - i * 7));
+    }
+    for (int i = 0; i < 26; i++) {  // glints on the waves
+        float x = fmodf(i * 97.0f + tw * 4, 1280.0f), y = 490 + (i * 37) % 220;
+        float a = 0.5f + 0.5f * sinf(tw * 2 + i);
+        dl->AddRectFilled(A(x, y), A(x + 14 + (i % 4) * 6, y + 2), IM_COL32(255, 226, 180, (int)(a * 70)));
+    }
+    static const short near_[][2] = {{0, 650}, {140, 628}, {260, 640}, {360, 676}, {420, 720}, {0, 720}};
+    poly(near_, 6, IM_COL32(10, 16, 30, 255));  // a rocky shore, low left
 }
 
 // ---- first PLAY ever: the aspect ratio question, then how to open the in-game menu
@@ -2093,8 +1778,8 @@ static bool menu_tip(float s) {
         static const char *const pad[] = {"Minus + Plus", "View + Menu", "Create + Options"};
         int fam = bind_label_family() % 3;
         ImGui::PushTextWrapPos(0);
-        ImGui::TextUnformatted(TR("PokeV-Recomp has its own menu for settings: F1 (or Minus+Plus on a controller).",
-                                  "O PokeV-Recomp tem um menu próprio de configurações: F1 (ou Menos+Mais no controle)."));
+        ImGui::TextUnformatted(TR("SMO-Recomp has its own menu for settings: F1 (or Minus+Plus on a controller).",
+                                  "O SMO-Recomp tem um menu próprio de configurações: F1 (ou Menos+Mais no controle)."));
         ImGui::Spacing();
         if (g_pt) ImGui::Text("Abra no jogo com F1 ou Esc, ou no controle com o %s (ou %s juntos).", home_pt[fam], pad[fam]);
         else ImGui::Text("Open it in game with F1 or Esc, or on a controller with the %s (or %s together).", home_en[fam], pad[fam]);
@@ -2188,7 +1873,7 @@ static SDL_Window *g_launcher_win;
 static bool g_files_deleted;
 
 // ---- the pages
-enum Tab { TAB_PLAY, TAB_MODS, TAB_SAVES, TAB_CHEATS, TAB_SETTINGS, TAB_FILES, TAB_ABOUT, N_TABS };
+enum Tab { TAB_PLAY, TAB_MODS, TAB_SAVES, TAB_SETTINGS, TAB_FILES, TAB_ABOUT, N_TABS };
 static int g_tab = TAB_PLAY;
 static bool g_changing_folder;  // Play page: "Change game folder" pressed on a set-up copy
 static bool g_focus_play;       // put the controller's cursor on PLAY (opening, back from a page)
@@ -2216,350 +1901,8 @@ static int mods_on_count(void) {
     for (auto &m : g_mods) n += m.on;
     return n;
 }
-static int mods_on_for_active_count(void) {
-    bool scarlet = !strcmp(active_slot_name(), "scarlet");
-    int n = 0;
-    for (auto &m : g_mods) n += (m.on && (scarlet ? m.scarlet : m.violet));
-    return n;
-}
+static int mods_on_for_active_count(void) { return mods_on_count(); }
 
-// ------------------------------------------------------------------ "Your team" (the Play page, from the player's save)
-// The party read straight out of save/save_0/main (read only), re-implemented from the format as PKHeX documents it:
-// the file XORed with a 0x7F-byte pad (its last 32 bytes a SHA-256, not checked), then blocks of u32 key + type
-// (+ size) + data, each XORed by a xorshift32 stream seeded by its key. The party is block 0x3AA1A9AD: 6 slots of
-// 0x158, each a Gen 9 Pokémon (0x148 bytes LCG-encrypted from the encryption constant and shuffled in 4 blocks of
-// 0x50, then the party stats, level at 0x148).
-struct PartyMon { int species, form, level; bool egg, shiny; std::string name; };
-static std::vector<PartyMon> g_party;
-static std::string g_party_path;
-static time_t g_party_time = -1;  // (path + mtime of the active save/main it was read for)
-static void party_invalidate(void) {
-    g_party.clear();
-    g_party_path.clear();
-    g_party_time = -1;
-}
-
-struct SaveXs {  // the blocks' xorshift32 stream: bytes LSB first, the state advanced popcount(key) times first
-    uint32_t s;
-    int c = 0;
-    static uint32_t adv(uint32_t s) { s ^= s << 2; s ^= s >> 15; s ^= s << 13; return s; }
-    explicit SaveXs(uint32_t key) : s(key) { for (int i = __builtin_popcount(key); i > 0; i--) s = adv(s); }
-    uint8_t next(void) {
-        uint8_t r = (uint8_t)(s >> (c * 8));
-        if (c == 3) s = adv(s), c = 0;
-        else c++;
-        return r;
-    }
-    uint32_t next32(void) { uint32_t v = next(); v |= next() << 8; v |= next() << 16; return v | (uint32_t)next() << 24; }
-};
-
-static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
-
-static bool party_block(std::vector<uint8_t> &p, std::vector<uint8_t> &out) {
-    static const uint8_t pad[0x7F] = {
-        0xA0, 0x92, 0xD1, 0x06, 0x07, 0xDB, 0x32, 0xA1, 0xAE, 0x01, 0xF5, 0xC5, 0x1E, 0x84, 0x4F, 0xE3, 0x53, 0xCA, 0x37,
-        0xF4, 0xA7, 0xB0, 0x4D, 0xA0, 0x18, 0xB7, 0xC2, 0x97, 0xDA, 0x5F, 0x53, 0x2B, 0x75, 0xFA, 0x48, 0x16, 0xF8, 0xD4,
-        0x8A, 0x6F, 0x61, 0x05, 0xF4, 0xE2, 0xFD, 0x04, 0xB5, 0xA3, 0x0F, 0xFC, 0x44, 0x92, 0xCB, 0x32, 0xE6, 0x1B, 0xB9,
-        0xB1, 0x2E, 0x01, 0xB0, 0x56, 0x53, 0x36, 0xD2, 0xD1, 0x50, 0x3D, 0xDE, 0x5B, 0x2E, 0x0E, 0x52, 0xFD, 0xDF, 0x2F,
-        0x7B, 0xCA, 0x63, 0x50, 0xA4, 0x67, 0x5D, 0x23, 0x17, 0xC0, 0x52, 0xE1, 0xA6, 0x30, 0x7C, 0x2B, 0xB6, 0x70, 0x36,
-        0x5B, 0x2A, 0x27, 0x69, 0x33, 0xF5, 0x63, 0x7B, 0x36, 0x3F, 0x26, 0x9B, 0xA3, 0xED, 0x7A, 0x53, 0x00, 0xA4, 0x48,
-        0xB3, 0x50, 0x9E, 0x14, 0xA0, 0x52, 0xDE, 0x7E, 0x10, 0x2B, 0x1B, 0x77, 0x6E};
-    static const int width[18] = {0, 0, 0, 1, 0, 0, 0, 0, 1, 2, 4, 8, 1, 2, 4, 8, 4, 8};  // (types 8..17: numbers)
-    if (p.size() < 64) return false;
-    size_t n = p.size() - 32;
-    for (size_t i = 0; i < n; i++) p[i] ^= pad[i % 0x7F];
-    for (size_t o = 0; o + 5 <= n;) {
-        uint32_t key = rd32(&p[o]);
-        o += 4;
-        SaveXs x(key);
-        uint8_t t = p[o++] ^ x.next();
-        uint64_t size;
-        if (t == 1 || t == 2) continue;  // (a bool: no data)
-        if (t == 4) {  // an object
-            if (o + 4 > n) return false;
-            size = rd32(&p[o]) ^ x.next32(), o += 4;
-        } else if (t == 5) {  // an array of numbers
-            if (o + 5 > n) return false;
-            uint32_t cnt = rd32(&p[o]) ^ x.next32();
-            uint8_t sub = p[o + 4] ^ x.next();
-            o += 5;
-            if (sub >= 18 || !width[sub]) return false;
-            size = (uint64_t)cnt * width[sub];
-        } else if (t < 18 && width[t]) size = width[t];
-        else return false;  // (a type this doesn't know: the rest can't be walked)
-        if (o + size > n) return false;
-        if (key == 0x3AA1A9AD) {
-            out.resize(size);
-            for (uint64_t i = 0; i < size; i++) out[i] = p[o + i] ^ x.next();
-            return true;
-        }
-        o += size;
-    }
-    return false;
-}
-
-static void party_decrypt(uint8_t *d) {  // one slot's first 0x158 bytes, in place
-    static const uint8_t pos[96] = {0, 1, 2, 3, 0, 1, 3, 2, 0, 2, 1, 3, 0, 3, 1, 2, 0, 2, 3, 1, 0, 3, 2, 1, 1, 0, 2, 3, 1, 0,
-                                    3, 2, 2, 0, 1, 3, 3, 0, 1, 2, 2, 0, 3, 1, 3, 0, 2, 1, 1, 2, 0, 3, 1, 3, 0, 2, 2, 1, 0, 3,
-                                    3, 1, 0, 2, 2, 3, 0, 1, 3, 2, 0, 1, 1, 2, 3, 0, 1, 3, 2, 0, 2, 1, 3, 0, 3, 1, 2, 0, 2, 3,
-                                    1, 0, 3, 2, 1, 0};
-    uint32_t ec = rd32(d), seed = ec;
-    for (int i = 8; i < 0x158; i += 2) {
-        if (i == 0x148) seed = ec;  // (the party stats: their own run from the same seed)
-        seed = 0x41C64E6D * seed + 0x6073;
-        uint16_t v = (uint16_t)(d[i] | d[i + 1] << 8) ^ (uint16_t)(seed >> 16);
-        d[i] = (uint8_t)v, d[i + 1] = (uint8_t)(v >> 8);
-    }
-    uint8_t src[0x140];
-    memcpy(src, d + 8, sizeof src);
-    int sv = (int)((ec >> 13) & 31) % 24;
-    for (int b = 0; b < 4; b++) memcpy(d + 8 + 0x50 * b, src + 0x50 * pos[sv * 4 + b], 0x50);
-}
-
-static time_t file_mtime(const std::string &path) {
-    struct stat st;
-    return stat(path.c_str(), &st) == 0 ? st.st_mtime : 0;
-}
-
-static int party_model(int species);
-static void party_load(const std::string &main_path, time_t mtime) {
-    g_party.clear();
-    g_party_path = main_path;
-    g_party_time = mtime;
-    FILE *f = fopen(main_path.c_str(), "rb");
-    if (!f) return;
-    std::vector<uint8_t> p, blk;
-    fseek(f, 0, SEEK_END);
-    long size = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    if (size > 0 && size < (64 << 20)) {
-        p.resize(size);
-        if (fread(p.data(), 1, size, f) != (size_t)size) p.clear();
-    }
-    fclose(f);
-    if (!party_block(p, blk)) {
-        if (!p.empty()) fprintf(stderr, "[launcher] team: no party in %s\n", main_path.c_str());
-        return;
-    }
-    for (size_t i = 0; i + 0x158 <= blk.size() && i < 6 * 0x158; i += 0x158) {
-        uint8_t d[0x158];
-        memcpy(d, &blk[i], sizeof d);
-        if (!rd32(d)) continue;  // (an empty slot)
-        party_decrypt(d);
-        PartyMon m;
-        m.species = d[8] | d[9] << 8, m.form = d[0x24], m.level = d[0x148];
-        m.egg = rd32(d + 0x8C) >> 30 & 1;
-        uint32_t pid = rd32(d + 0x1C), id = rd32(d + 0x0C);
-        m.shiny = ((pid >> 16) ^ (pid & 0xFFFF) ^ (id >> 16) ^ (id & 0xFFFF)) < 16;
-        for (int k = 0; k < 13; k++) {  // the nickname (the species' name when not nicknamed), UTF-16 -> UTF-8
-            unsigned c = d[0x58 + 2 * k] | d[0x59 + 2 * k] << 8;
-            if (!c) break;
-            if (c < 0x80) m.name += (char)c;
-            else if (c < 0x800) m.name += (char)(0xC0 | c >> 6), m.name += (char)(0x80 | (c & 63));
-            else m.name += (char)(0xE0 | c >> 12), m.name += (char)(0x80 | (c >> 6 & 63)), m.name += (char)(0x80 | (c & 63));
-        }
-        if (m.species <= 0 || m.species > 1025 || m.level > 100) continue;  // (not a Pokémon: a format this misreads)
-        g_party.push_back(m);
-    }
-    fprintf(stderr, "[launcher] team: %d in the party\n", (int)g_party.size());
-    for (auto &m : g_party)  // (what each card's icon is looked up by: party_icon)
-        fprintf(stderr, "[launcher]   %s: species %d form %d model %d%s, level %d\n", m.egg ? "egg" : m.name.c_str(), m.species,
-                m.form, party_model(m.species), m.shiny ? " shiny" : "", m.level);
-}
-
-// The icons: the game's own (pm<model>_<form>_00_00_<0|1>, 0 normal / 1 shiny), drawn from the player's romfs.bin into
-// cache/party_icons/ by zaprompts --party-icons (tools/za/prompt_textures.py: ~10 s, in the background, once; never
-// shipped). The model numbers are the National Dex ones up to Gen 5 and the game's own after that: Kalos in X / Y's
-// development order, the later ones in theirs (matched by eye to the game's icons).
-#define PARTY_ICONS "cache/party_icons"
-static int party_model(int species) {
-    static const short kalos[72] = {  // 650 Chespin ... 721 Volcanion
-        720, 721, 722, 717, 718, 719, 723, 724, 725, 711, 712, 753, 754, 755, 706, 707, 708, 704, 705, 713, 714, 715, 728, 729,
-        752, 730, 701, 733, 734, 744, 745, 746, 758, 759, 742, 743, 726, 727, 747, 748, 709, 710, 756, 757, 731, 732, 737, 738,
-        739, 740, 767, 761, 741, 766, 763, 764, 765, 760, 702, 703, 735, 736, 749, 751, 716, 762, 768, 769, 770, 772, 774, 773};
-    static const short later[][2] = {
-        {739, 859}, {740, 860}, {767, 866}, {768, 867}, {769, 822}, {770, 823}, {778, 819}, {780, 856}, {801, 882},
-        {802, 883}, {807, 888}, {808, 891}, {809, 892}, {821, 918}, {822, 919}, {823, 920}, {827, 901}, {828, 902},
-        {848, 921}, {849, 922}, {850, 923}, {851, 923}, {852, 964}, {853, 965}, {876, 942}, {877, 941}, {920, 1002},
-        {926, 1074}, {927, 1075}, {931, 1064}, {932, 1067}, {933, 1068}, {934, 1069}, {935, 1107}, {936, 1108},
-        {937, 1109}, {942, 1076}, {943, 1077}, {951, 1042}, {952, 1043}, {957, 1104}, {958, 1105}, {959, 1106},
-        {965, 1072}, {966, 1073}, {967, 1057}, {969, 1070}, {970, 1071}, {971, 1028}, {972, 1029}, {973, 1065},
-        {977, 1035}, {978, 1056}, {979, 1114}, {996, 1053}, {997, 1054}, {998, 1055}, {999, 1080}, {1000, 1081}};
-    if (species < 650) return species;
-    if (species <= 721) return kalos[species - 650];
-    for (auto &l : later)
-        if (l[0] == species) return l[1];
-    return -1;
-}
-
-struct PartySpeciesEntry { int species, form, model, mform; };
-static std::vector<PartySpeciesEntry> g_party_species_map;
-static bool g_party_species_map_loaded;
-static void party_species_map_load(void) {
-    if (g_party_species_map_loaded) return;
-    g_party_species_map_loaded = true;
-    g_party_species_map.clear();
-    FILE *f = fopen(PARTY_ICONS "/species_map.txt", "rb");
-    if (!f) return;
-    int sp = 0, fm = 0, mdl = 0, mfm = 0;
-    while (fscanf(f, "%d %d %d %d", &sp, &fm, &mdl, &mfm) == 4)
-        g_party_species_map.push_back({sp, fm, mdl, mfm});
-    fclose(f);
-}
-static bool party_resolve_icon_model(int species, int form, int *out_model, int *out_form) {
-    party_species_map_load();
-    for (const auto &e : g_party_species_map) {
-        if (e.species == species && e.form == form) {
-            *out_model = e.model;
-            *out_form = e.mform;
-            return true;
-        }
-    }
-    if (form != 0) {
-        for (const auto &e : g_party_species_map) {
-            if (e.species == species && e.form == 0) {
-                *out_model = e.model;
-                *out_form = form;
-                return true;
-            }
-        }
-    }
-    int m = party_model(species);
-    if (m >= 0) {
-        *out_model = m;
-        *out_form = form;
-        return true;
-    }
-    return false;
-}
-
-static PlatProc g_party_icons_proc;
-static void party_icons_kick(void) {  // made when missing (3 tries: cache/party_icons.v2.tried)
-    static std::string last_root;  // (once per game root)
-    char tool[1100];
-    if (last_root == g_root) return;
-    last_root = g_root;
-    // (the game's data: the RomFS image the setup makes, else a romfs/ folder extracted by the player)
-    std::string romfs = file_exists(g_root + "/romfs.bin") ? g_root + "/romfs.bin" : g_root + "/romfs";
-    if (file_exists(PARTY_ICONS "/.made") || !file_exists(romfs + (is_dir(romfs) ? "/arc/data.trpfs" : "")) ||
-        !rt_resource("zaprompts/zaprompts" PLAT_EXE_SUFFIX, "build/helper/zaprompts/zaprompts" PLAT_EXE_SUFFIX, tool, sizeof tool))
-        return;
-    int tries = 0;
-    if (FILE *f = fopen(PARTY_ICONS ".v2.tried", "rb")) tries = fscanf(f, "%d", &tries) == 1 ? tries : 0, fclose(f);
-    if (tries >= 3) return;
-    mkdir("cache", 0755);
-    if (FILE *f = fopen(PARTY_ICONS ".v2.tried", "wb")) fprintf(f, "%d", tries + 1), fclose(f);
-    const char *argv[] = {tool, "--romfs", romfs.c_str(), "--party-icons", PARTY_ICONS, NULL};
-    g_party_icons_proc = plat_spawn(argv, PARTY_ICONS ".log", false);
-    fprintf(stderr, "[launcher] team icons: %s\n", g_party_icons_proc ? "being made (" PARTY_ICONS ".log)" : "zaprompts didn't start");
-}
-
-#ifdef __APPLE__
-static uint64_t party_texture(const void *rgba, int w, int h) {
-    id<MTLDevice> dev = (__bridge id<MTLDevice>)ui_metal_device();
-    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
-                                                                                  width:w height:h mipmapped:NO];
-    id<MTLTexture> t = [dev newTextureWithDescriptor:td];
-    [t replaceRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0 withBytes:rgba bytesPerRow:w * 4];
-    return (uint64_t)(__bridge_retained void *)t;
-}
-#else
-static uint64_t party_texture(const void *rgba, int w, int h) { return vk_imgui_texture_rgba(rgba, w, h); }
-#endif
-
-static std::vector<std::pair<std::string, uint64_t>> g_party_icons;  // (mon -> texture, 0 = none: emptied when made)
-static uint64_t party_icon(const PartyMon &m) {  // 0: none (yet)
-    int model = 0, mform = 0;
-    if (!m.egg && !party_resolve_icon_model(m.species, m.form, &model, &mform)) return 0;
-    char name[64];
-    snprintf(name, sizeof name, "%d/%d/%d/%d", model, mform, m.form, m.shiny);
-    std::string key = name;
-    for (auto &l : g_party_icons)
-        if (l.first == key) return l.second;
-    // the form's own icon (catalog form, raw form number, or 11 + it for species whose base form is 11: Vivillon, Furfrou...),
-    // else the base form's; the shiny one, else the normal one. An all-grey icon is the game's own placeholder ball (no art
-    // for that shiny form: Zygarde's 14 / 15, a grey ball on a shiny Zygarde's card): the next one is used instead
-    uint64_t tex = 0;
-    int forms[5] = {m.egg ? 0 : mform, m.egg ? 0 : m.form, m.egg ? 0 : 11 + m.form, 0, 11};
-    for (int sh = m.shiny && !m.egg ? 1 : 0; sh >= 0 && !tex; sh--)
-        for (int fi = 0; fi < 5; fi++) {
-            int form = forms[fi];
-            bool dup = false;
-            for (int pj = 0; pj < fi && !dup; pj++) dup = forms[pj] == form;
-            if (dup) continue;
-            snprintf(name, sizeof name, PARTY_ICONS "/pm%04d_%02d_00_00_%d.png", model, form, sh);
-            SDL_Surface *s0 = file_exists(name) ? SDL_LoadPNG(name) : NULL;
-            if (!s0) continue;
-            if (SDL_Surface *s = SDL_ConvertSurface(s0, SDL_PIXELFORMAT_ABGR8888)) {  // (R, G, B, A bytes)
-                std::vector<uint8_t> px((size_t)s->w * s->h * 4);
-                for (int y = 0; y < s->h; y++) memcpy(&px[(size_t)y * s->w * 4], (uint8_t *)s->pixels + (size_t)y * s->pitch, (size_t)s->w * 4);
-                bool grey = true;
-                for (size_t i = 0; i < px.size() && grey; i += 4)
-                    grey = px[i + 3] < 16 || (px[i] == px[i + 1] && px[i + 1] == px[i + 2]);
-                if (!grey) tex = party_texture(px.data(), s->w, s->h);
-                SDL_DestroySurface(s);
-            }
-            SDL_DestroySurface(s0);
-            if (tex) break;
-        }
-    g_party_icons.push_back({key, tex});
-    return tex;
-}
-
-// the panel: up to six cards (icon, name, level) - or an empty state when the active game's save has no party
-static float party_panel(ImDrawList *dl, float x, float y, float w) {
-    std::string main_path = save_slot0_dir() + "/main";
-    time_t mtime = file_mtime(main_path);
-    if (g_party_path != main_path || g_party_time != mtime) party_load(main_path, mtime);
-    text(dl, F_LABEL, 13, x, y, C_GOLD_HI, TR("YOUR TEAM", "SEU TIME"));
-    y += 26;
-    if (g_party.empty()) {
-        float eh = 56;
-        panel(dl, x, y, w, eh, IM_COL32(8, 19, 31, 160), C_LINE, 14);
-        const char *msg = mtime ? TR("No Pokémon in your party yet.", "Nenhum Pokémon no seu time ainda.")
-                                : TR("No save file yet for this game.", "Nenhum arquivo de save para este jogo ainda.");
-        ImVec2 ts = text_size(F_BODY, 14, msg);
-        text(dl, F_BODY, 14, x + 20, y + (eh - ts.y) / 2, C_MUTED, msg);
-        return 26 + eh;
-    }
-    if (g_party_icons_proc && plat_proc_wait(g_party_icons_proc, false) >= 0)
-        g_party_icons_proc = 0, g_party_icons.clear(), g_party_species_map_loaded = false;  // (made: looked for again)
-    float gap = 10, cw = (w - gap * 5) / 6, ch = cw + 44;
-    for (size_t i = 0; i < g_party.size(); i++) {
-        const PartyMon &m = g_party[i];
-        float cx = x + i * (cw + gap);
-        panel(dl, cx, y, cw, ch, IM_COL32(8, 19, 31, 200), m.shiny ? IM_COL32(255, 215, 122, 110) : C_LINE, 14);
-        float is = cw - 30;  // (inset: the art touched the card's border)
-        if (uint64_t tex = party_icon(m))
-            dl->AddImage((ImTextureID)tex, P(cx + 15, y + 12), P(cx + 15 + is, y + 12 + is));
-        else {  // (no icon: a ball drawn in its place)
-            ImVec2 c = P(cx + cw / 2, y + 12 + is / 2);
-            float r = is * 0.3f * g_s;
-            dl->AddCircleFilled(c, r, IM_COL32(255, 255, 255, 30), 32);
-            dl->AddLine(ImVec2(c.x - r, c.y), ImVec2(c.x + r, c.y), IM_COL32(255, 255, 255, 60), 2 * g_s);
-            dl->AddCircle(c, r * 0.3f, IM_COL32(255, 255, 255, 60), 16, 2 * g_s);
-        }
-        if (m.shiny) {  // a five-pointed star, drawn (the start screen's font has no U+2605: it showed "?")
-            ImVec2 c = P(cx + cw - 13, y + 13), pts[10];
-            for (int k = 0; k < 10; k++) {
-                float a = -1.5707963f + k * 0.6283185f, r = (k & 1 ? 2.6f : 6.5f) * g_s;
-                pts[k] = ImVec2(c.x + cosf(a) * r, c.y + sinf(a) * r);
-            }
-            dl->AddConcavePolyFilled(pts, 10, C_GOLD_HI);
-        }
-        const char *nm = m.egg ? TR("Egg", "Ovo") : m.name.c_str();
-        float nw = fminf(text_size(F_BODY, 13, nm).x, cw - 8);
-        dl->PushClipRect(P(cx + 4, y), P(cx + cw - 4, y + ch), true);
-        text(dl, F_BODY, 13, cx + (cw - nw) / 2, y + cw - 8, C_TEXT, nm);
-        dl->PopClipRect();
-        if (!m.egg) {
-            char lv[24];
-            snprintf(lv, sizeof lv, TR("Lv. %d", "Nv. %d"), m.level);
-            text(dl, F_LABEL, 13, cx + (cw - text_size(F_LABEL, 13, lv).x) / 2, y + cw + 12, C_TEAL, lv);
-        }
-    }
-    return 26 + ch;
-}
 
 extern "C" void launcher_run(char *root, size_t root_cap) {
     g_root = root;
@@ -2667,7 +2010,6 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
         if (pg && !strncmp(pg + 1, "mods", 4)) g_tab = TAB_MODS;
         if (pg && !strncmp(pg + 1, "saves", 5)) g_tab = TAB_SAVES;
         if (pg && !strncmp(pg + 1, "about", 5)) g_tab = TAB_ABOUT;
-        if (pg && !strncmp(pg + 1, "cheats", 6)) g_tab = TAB_CHEATS, g_cheat_cat = CHEAT_CAT_ITEMS;
         if (pg && (!strncmp(pg + 1, "files", 5) || !strcmp(pg + 1, "askdelete"))) g_tab = TAB_FILES;
         if (pg && !strncmp(pg + 1, "settings", 8)) g_tab = TAB_SETTINGS, menu_tabs_focus(true);
         if (pg && !strncmp(pg + 1, "settings", 8) && pg[9] == ':' && isdigit((unsigned char)pg[10])) g_tab_request_ext = atoi(pg + 10);
@@ -2883,10 +2225,10 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
             dl->AddRectFilled(P(0, 0), P(W_, 64), IM_COL32(4, 10, 19, 150));
             dl->AddLine(P(0, 64), P(W_, 64), IM_COL32(255, 255, 255, 18), 1.2f * g_s);
             logo(dl, 26, 17, 30);
-            float lx = 64 + text(dl, F_H2, 20, 64, 32 - text_size(F_H2, 20, "POKEV-RECOMP").y / 2, C_TEXT, "POKEV-RECOMP").x;
+            float lx = 64 + text(dl, F_H2, 20, 64, 32 - text_size(F_H2, 20, "SMO-RECOMP").y / 2, C_TEXT, "SMO-RECOMP").x;
             text(dl, F_SMALL, 13, lx + 8, 32 - text_size(F_SMALL, 13, "v").y / 2 + 1, C_MUTED, LARECOMP_VERSION);
             const char *tab_names[N_TABS] = {TR("Play", "Jogar"), TR("Mods", "Mods"), TR("Saves", "Saves"),
-                                             TR("Cheats", "Cheats"), TR("Settings", "Configurações"),
+                                             TR("Settings", "Configurações"),
                                              TR("Files", "Arquivos"), TR("About", "Sobre")};
             float tx = lx + 64;
             int prev_tab = g_tab;
@@ -2895,7 +2237,7 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                 bool cur = g_tab == i;
                 ImGui::SetCursorScreenPos(P(tx, 12));
                 ImGui::PushID(i);
-                bool en = !busy || (i != TAB_SETTINGS && i != TAB_FILES && i != TAB_CHEATS);  // (stay put while a game is being set up)
+                bool en = !busy || (i != TAB_SETTINGS && i != TAB_FILES);  // (stay put while a game is being set up)
                 ImGui::BeginDisabled(!en);
                 if (ui_invisible_button("##tab", S(tw, 40), ImGuiButtonFlags_EnableNav)) g_tab = i;
                 ImGui::EndDisabled();
@@ -2964,49 +2306,6 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
             // ================= Play
             if (g_tab == TAB_PLAY) {
                 float x = 72, w = fminf(640, W_ - 144);
-                {   // Game selector: Pokémon Violet | Pokémon Scarlet (disabled while a build/setup is running)
-                    const char *cur_slot = active_slot_name();
-                    std::string v_dir = resolve_slot_dir("violet"), s_dir = resolve_slot_dir("scarlet");
-                    bool v_ready = check_game_files(v_dir).empty(), s_ready = check_game_files(s_dir).empty();
-                    float sw = 186, sh = 30, sy = 64;
-                    struct { const char *slot, *label; bool ready; } opts[2] = {
-                        {"violet",  "Pokémon Violet",  v_ready},
-                        {"scarlet", "Pokémon Scarlet", s_ready},
-                    };
-                    panel(dl, x, sy, sw * 2 + 8, sh + 6, C_PANEL, IM_COL32(255, 255, 255, 34), 10);
-                    for (int gi = 0; gi < 2; gi++) {
-                        bool on = !strcmp(cur_slot, opts[gi].slot);
-                        float bx = x + 3 + gi * (sw + 2);
-                        ImGui::SetCursorScreenPos(P(bx, sy + 3));
-                        char bid[32];
-                        snprintf(bid, sizeof bid, "##game_%s", opts[gi].slot);
-                        if (ImGui::InvisibleButton(bid, ImVec2(sw * g_s, sh * g_s)) && !busy && !on) {
-                            g_settings.active_game = gi == 0 ? ACTIVE_GAME_VIOLET : ACTIVE_GAME_SCARLET;
-    settings_save();
-                            g_root = resolve_slot_dir(opts[gi].slot);
-                            status = check_game_files(g_root);
-                            ready = status.empty();
-                            g_changing_folder = false;
-                            g_save_scanned = false;
-                            party_invalidate();
-                            pthread_mutex_lock(&g_lock);
-                            g_src.clear();
-                            g_fail = 0;
-                            g_fail_detail.clear();
-                            g_job_hint.clear();
-                            g_job_failed = false;
-                            pthread_mutex_unlock(&g_lock);
-                            fprintf(stderr, "[launcher] switched active game to %s (%s)\n", opts[gi].slot, g_root.c_str());
-                        }
-                        bool hov = ImGui::IsItemHovered() && !busy;
-                        ImU32 bg = on ? (gi == 0 ? IM_COL32(138, 102, 224, 235) : IM_COL32(218, 86, 72, 235))
-                                      : (hov ? IM_COL32(255, 255, 255, 24) : 0);
-                        if (bg) dl->AddRectFilled(P(bx, sy + 3), P(bx + sw, sy + 3 + sh), bg, 8 * g_s);
-                        ImVec2 ts = text_size(F_LABEL, 13, opts[gi].label);
-                        text(dl, F_LABEL, 13, bx + (sw - ts.x) / 2, sy + 3 + (sh - ts.y) / 2,
-                             on ? IM_COL32(255, 255, 255, 255) : (busy ? C_MUTED : C_SOFT), opts[gi].label);
-                    }
-                }
                 if (busy) {
                     // ---- setting up: the steps, the bar, PLAY greyed out until it's done
                     float f = test_busy ? 0.62f : extract_progress();
@@ -3056,26 +2355,26 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                     // ---- not set up (or choosing another dump): the folder with the dump + keys, then set up
                     bool rebuild = !ready && src.empty() && check_copied_files(g_root).empty();  // (an update: new code)
                     page_title(dl, x, 104, rebuild ? TR("AFTER AN UPDATE", "DEPOIS DE UMA ATUALIZAÇÃO")
-                                                   : (!strcmp(active_slot_name(), "scarlet") ? "POKÉMON SCARLET" : "POKÉMON VIOLET"),
+                                                   : "SUPER MARIO ODYSSEY",
                                rebuild ? TR("The game code needs a rebuild", "O código do jogo precisa ser recompilado")
                                        : TR("Set up the game files to play", "Prepare os arquivos do jogo para jogar"));
                     const char *what = rebuild
-                        ? TR("This version of PokeV-Recomp builds the game's code a little differently. Your game files "
+                        ? TR("This version of SMO-Recomp builds the game's code a little differently. Your game files "
                              "are already here: only the code is compiled again (a few minutes).",
-                             "Esta versão do PokeV-Recomp compila o código do jogo de um jeito um pouco diferente. Os seus "
+                             "Esta versão do SMO-Recomp compila o código do jogo de um jeito um pouco diferente. Os seus "
                              "arquivos do jogo já estão aqui: só o código é compilado de novo (alguns minutos).")
-                        : TR("Choose the folder with your own copy of Pokémon Violet or Scarlet, either way:\n"
+                        : TR("Choose the folder with your own copy of Super Mario Odyssey, either way:\n"
                              "· the game extracted (exefs and romfs folders, as an emulator or your Switch extracts them): "
                              "no keys needed;\n"
-                             "· or your dump: the base game (.xci or .nsp), optionally the update and the DLC (.nsp), and "
+                             "· or your dump: the base game (.xci or .nsp), the 1.3.0 update (.nsp) and "
                              "the prod.keys from your Switch.\n"
-                             "You can also drop the folder on this window. The game isn't included with PokeV-Recomp.",
-                             "Escolha a pasta com a sua própria cópia de Pokémon Violet ou Scarlet, de um destes jeitos:\n"
+                             "You can also drop the folder on this window. The game isn't included with SMO-Recomp.",
+                             "Escolha a pasta com a sua própria cópia de Super Mario Odyssey, de um destes jeitos:\n"
                              "· o jogo extraído (pastas exefs e romfs, como um emulador ou o seu Switch extraem): sem "
                              "precisar de keys;\n"
-                             "· ou o seu dump: o jogo base (.xci ou .nsp), se quiser a atualização e a DLC (.nsp), e o "
+                             "· ou o seu dump: o jogo base (.xci ou .nsp), a atualização 1.3.0 (.nsp) e o "
                              "prod.keys do seu Switch.\n"
-                             "Também dá para arrastar a pasta para esta janela. O jogo não vem com o PokeV-Recomp.");
+                             "Também dá para arrastar a pasta para esta janela. O jogo não vem com o SMO-Recomp.");
                     float ty = 196 + text(dl, F_BODY, 16, x, 196, C_SOFT, what, w).y + 22;
                     if (!rebuild) {
                         panel(dl, x, ty, w, 64, C_PANEL);
@@ -3116,8 +2415,7 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                                                  : TR("Set up the game files to play", "Prepare os arquivos do jogo para jogar")};
                 } else {
                     // ---- ready
-                    const GameIdentity *gid = game_identity_for_dir(g_root.c_str());
-                    const char *title = (gid && strstr(gid->game, "Scarlet")) ? "POKÉMON SCARLET" : "POKÉMON VIOLET";
+                    const char *title = "SUPER MARIO ODYSSEY";
                     page_title(dl, x, 104, title, TR("Ready to play", "Pronto para jogar"));
                     float ty = 196 + text(dl, F_BODY, 17, x, 196, C_SOFT, TR("Your game files are set up and the game's code "
                                                                               "is compiled for this PC.", "Os seus arquivos do "
@@ -3147,8 +2445,8 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                                 "RECUPERAÇÃO DE ATUALIZAÇÃO NECESSÁRIA · JOGAR DESATIVADO"));
                         std::string rmsg = !rs.install_error.empty()
                             ? rs.install_error
-                            : std::string(TR("An interrupted update left this installation incomplete. Restore .PokeV-Recomp.update.bak or reinstall.",
-                                             "Uma atualização interrompida deixou esta instalação incompleta. Restaure .PokeV-Recomp.update.bak ou reinstale."));
+                            : std::string(TR("An interrupted update left this installation incomplete. Restore .SMO-Recomp.update.bak or reinstall.",
+                                             "Uma atualização interrompida deixou esta instalação incompleta. Restaure .SMO-Recomp.update.bak ou reinstale."));
                         text(dl, F_BODY, 14, x + 20, ty + 24, C_TEXT, rmsg.c_str(), w - 40);
                         ty += bh + 10;
                     }
@@ -3176,8 +2474,6 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                         pthread_detach(th);
                         pthread_mutex_unlock(&g_lock);
                     }
-                    party_icons_kick();
-                    party_panel(dl, x, ty + 68 + 34, w);
                     if (rec_blocked) {
                         pressed = false;
                         g_play_pending = false;
@@ -3226,35 +2522,12 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                     reveal_folder("mods");
                 }
                 y += ts.y + 10;
-                y += text(dl, F_BODY, 15, x, y, C_SOFT, TR("Shared mod library (mods/<name>/romfs): new mods apply to both "
-                                                          "Violet and Scarlet by default (not a compatibility guarantee for "
-                                                          "title-specific mods). Toggle global or per-game application below.",
-                                                          "Biblioteca compartilhada (mods/<nome>/romfs): novos mods são "
-                                                          "aplicados a Violet e Scarlet por padrão (sem garantia de "
-                                                          "compatibilidade para mods exclusivos de uma versão)."), w).y + 16;
-                {   // the PT-BR translation: PKG Traduções' download and their credit (installed: a pointer to its row)
-                    bool have = false;
-                    for (auto &m : g_mods) have |= mod_is_ptbr(m.name);
-                    float ch = 92;
-                    dl->AddRectFilled(P(x, y), P(x + w, y + ch), IM_COL32(242, 181, 68, 26), 14 * g_s);
-                    dl->AddRect(P(x, y), P(x + w, y + ch), IM_COL32(242, 181, 68, 110), 14 * g_s, 0, 1.2f * g_s);
-                    text(dl, F_LABEL, 17, x + 20, y + 14, C_GOLD_HI,
-                         TR("Brazilian Portuguese translation - by PKG Traduções", "Tradução para português do Brasil - por PKG Traduções"));
-                    text(dl, F_BODY, 13, x + 20, y + 42, C_SOFT,
-                         have ? TR("Installed: switch it on or off in the list below. Translation credits: PKG Traduções "
-                                   "(pkgtraducoes.com.br).", "Instalada: ligue ou desligue na lista abaixo. Créditos da tradução: "
-                                   "PKG Traduções (pkgtraducoes.com.br).")
-                              : TR("Download it, then drop the archive on this window (or use Install a mod below). "
-                                   "Translation credits: PKG Traduções.", "Baixe e depois arraste o arquivo para esta janela (ou use "
-                                   "Instalar um mod, aqui embaixo). Créditos da tradução: PKG Traduções."), w - 470);
-                    if (!have && button("##ptbr_dl", TR("Download", "Baixar"), x + w - 432, y + 24, 200, 44, BTN_PRIMARY, true, IC_GLOBE)) {
-                        const char *u = getenv("LARECOMP_PTBR_URL");
-                        SDL_OpenURL(u && *u ? u : PTBR_DOWNLOAD_URL);
-                    }
-                    if (button("##ptbr_site", TR("PKG's site", "Site da PKG"), x + w - 220, y + 24, 200, 44, BTN_SECONDARY, true, IC_GLOBE))
-                        SDL_OpenURL(PTBR_SITE_URL);
-                    y += ch + 14;
-                }
+                y += text(dl, F_BODY, 15, x, y, C_SOFT, TR("Mod library (mods/<name>/romfs): RomFS mods replace the game's "
+                                                          "files. Switch each on or off and set their order below (the first "
+                                                          "one wins where two replace the same file).",
+                                                          "Biblioteca de mods (mods/<nome>/romfs): mods de RomFS substituem "
+                                                          "arquivos do jogo. Ligue ou desligue cada um e defina a ordem abaixo "
+                                                          "(o primeiro vence quando dois trocam o mesmo arquivo)."), w).y + 16;
                 float list_h = H_ - 48 - 24 - 112 - 16 - y;
                 ImGui::SetCursorScreenPos(P(x, y));
                 ImGui::BeginChild("##modlist", S(w, list_h), 0, ImGuiWindowFlags_NavFlattened);
@@ -3283,26 +2556,11 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                     text(cl, F_LABEL, 17, 70, 10, m.on ? C_TEXT : C_SOFT, m.name.c_str());
                     char sub[224];
                     snprintf(sub, sizeof sub,
-                             TR("%d files · mods/%s%s · Violet: %s · Scarlet: %s%s",
-                                "%d arquivos · mods/%s%s · Violet: %s · Scarlet: %s%s"),
-                             m.files, m.name.c_str(),
-                             mod_is_ptbr(m.name) ? TR(" · by PKG Traduções", " · por PKG Traduções") : "",
-                             (m.on && m.violet) ? TR("on", "sim") : TR("off", "não"),
-                             (m.on && m.scarlet) ? TR("on", "sim") : TR("off", "não"),
-                             m.on ? "" : TR(" · global off", " · desligado"));
+                             TR("%d files · mods/%s%s", "%d arquivos · mods/%s%s"), m.files, m.name.c_str(),
+                             m.on ? "" : TR(" · off", " · desligado"));
                     text(cl, F_BODY, 13, 70, 36, C_MUTED, sub);
                     ImGui::PushID(i);
                     float bx = rw - 16 - 54 - 3 * 44 - 164;
-                    if (button("##v", "Violet", bx, 16, 74, 32, (m.on && m.violet) ? BTN_PRIMARY : BTN_SECONDARY, m.on, 0,
-                               F_LABEL, 12, false)) {
-                        m.violet = !m.violet;
-                        changed = true;
-                    }
-                    if (button("##s", "Scarlet", bx + 80, 16, 74, 32, (m.on && m.scarlet) ? BTN_PRIMARY : BTN_SECONDARY, m.on,
-                               0, F_LABEL, 12, false)) {
-                        m.scarlet = !m.scarlet;
-                        changed = true;
-                    }
                     float tx_on = bx + 164;
                     if (toggle("##on", &m.on, tx_on, 17)) changed = true;
                     if (button("##up", "", tx_on + 66, 14, 36, 36, BTN_GHOST, i > 0, IC_CHEV_UP)) move_from = i, move_to = i - 1;
@@ -3386,38 +2644,8 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                 float x = 56, gap = 20, cw = (W_ - 112 - gap) / 2, y = 88, h = H_ - 48 - 24 - y;
                 panel(dl, x, y, cw, h);
                 float ly = y + 20;
-                const char *s_title = !strcmp(cur_save_slot, "scarlet") ? TR("Saves · Scarlet", "Saves · Scarlet")
-                                                                        : TR("Saves · Violet", "Saves · Violet");
+                const char *s_title = TR("Saves", "Saves");
                 ly += text(dl, F_H1, 30, x + 26, ly, C_TEXT, s_title).y + 8;
-                {   // Independent Violet | Scarlet selector for Saves (does not change Play selection)
-                    float sw = (cw - 60) / 2, sh = 30;
-                    struct { const char *slot, *label; } sopts[2] = {
-                        {"violet", "Pokémon Violet"}, {"scarlet", "Pokémon Scarlet"},
-                    };
-                    panel(dl, x + 26, ly, cw - 52, sh + 6, IM_COL32(255, 255, 255, 10), IM_COL32(255, 255, 255, 34), 10);
-                    for (int gi = 0; gi < 2; gi++) {
-                        bool on = !strcmp(cur_save_slot, sopts[gi].slot);
-                        float sbx = x + 29 + gi * (sw + 2);
-                        ImGui::SetCursorScreenPos(P(sbx, ly + 3));
-                        char bid[32];
-                        snprintf(bid, sizeof bid, "##saves_game_%s", sopts[gi].slot);
-                        if (ImGui::InvisibleButton(bid, ImVec2(sw * g_s, sh * g_s)) && !on) {
-                            g_saves_slot = sopts[gi].slot;
-                            g_save_scanned = false;
-                            g_save_msg.clear();
-                            cur_save_slot = saves_slot_name();
-                            saves_scan();
-                        }
-                        bool hov = ImGui::IsItemHovered();
-                        ImU32 bg = on ? (gi == 0 ? IM_COL32(138, 102, 224, 235) : IM_COL32(218, 86, 72, 235))
-                                      : (hov ? IM_COL32(255, 255, 255, 24) : 0);
-                        if (bg) dl->AddRectFilled(P(sbx, ly + 3), P(sbx + sw, ly + 3 + sh), bg, 8 * g_s);
-                        ImVec2 ts = text_size(F_LABEL, 13, sopts[gi].label);
-                        text(dl, F_LABEL, 13, sbx + (sw - ts.x) / 2, ly + 3 + (sh - ts.y) / 2,
-                             on ? IM_COL32(255, 255, 255, 255) : C_SOFT, sopts[gi].label);
-                    }
-                    ly += sh + 14;
-                }
                 panel(dl, x + 26, ly, cw - 52, 92, IM_COL32(63, 208, 201, 26), IM_COL32(63, 208, 201, 90), 14);
                 text(dl, F_SMALL, 12, x + 44, ly + 12, C_TEAL, TR("CURRENT SAVE", "SAVE ATUAL"));
                 std::string cur = g_save_time ? std::string(TR("Saved ", "Salvo em ")) + fmt_time(g_save_time)
@@ -3433,7 +2661,7 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                     SDL_ShowOpenFolderDialog(picked_save, NULL, win, NULL, false);
                 bx += ImGui::GetItemRectSize().x / g_s + 10;
                 static const SDL_DialogFileFilter zip_f[] = {{"Zip", "zip"}};
-                std::string exp_name = std::string("PokeV-Recomp ") + cur_save_slot + " save.zip";
+                std::string exp_name = std::string("SMO-Recomp ") + cur_save_slot + " save.zip";
                 if (button("##export", TR("Export (.zip)", "Exportar (.zip)"), bx, ly, 0, 44, BTN_SECONDARY, g_save_time != 0,
                            IC_DOWN_ARROW))
                     SDL_ShowSaveFileDialog(picked_export, NULL, win, zip_f, 1, exp_name.c_str());
@@ -3444,12 +2672,12 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                     reveal_folder(sr);
                 }
                 ly += 58;
-                const char *from = TR("Where from: a JKSV backup (modded Switch: JKSV/Pokémon Violet/...), a save from "
-                                      "an emulator or from another copy of PokeV-Recomp. Choose the folder holding the file "
+                const char *from = TR("Where from: a JKSV backup (modded Switch: JKSV/Super Mario Odyssey/...), a save from "
+                                      "an emulator or from another copy of SMO-Recomp. Choose the folder holding the file "
                                       "\"main\", or drop it (or a .zip) on this window. Your current save becomes a backup "
                                       "first, so nothing is lost. The save must be from the same game version or older.",
-                                      "De onde: um backup do JKSV (Switch desbloqueado: JKSV/Pokémon Violet/...), um "
-                                      "save de emulador ou de outra cópia do PokeV-Recomp. Escolha a pasta com o arquivo "
+                                      "De onde: um backup do JKSV (Switch desbloqueado: JKSV/Super Mario Odyssey/...), um "
+                                      "save de emulador ou de outra cópia do SMO-Recomp. Escolha a pasta com o arquivo "
                                       "\"main\", ou arraste ela (ou um .zip) para esta janela. O save atual vira um backup "
                                       "antes, então nada se perde. O save precisa ser da mesma versão do jogo ou mais antiga.");
                 float fh = text_size(F_BODY, 14, from, cw - 92).y;
@@ -3509,267 +2737,11 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                     ImGui::Dummy(ImVec2(1, 0));
                 }
                 ImGui::EndChild();
-                bar = {C_TEAL, TR("Saves live in the save folder next to PokeV-Recomp", "Os saves ficam na pasta save, ao lado do PokeV-Recomp")};
+                bar = {C_TEAL, TR("Saves live in the save folder next to SMO-Recomp", "Os saves ficam na pasta save, ao lado do SMO-Recomp")};
                 if (back_key) g_tab = TAB_PLAY, g_focus_play = true;
             }
 
-            // ================= Cheats: safe save-backed cheats (PKHeX.Core via zaimport --cheat)
-            if (g_tab == TAB_CHEATS) {
-                float x = 36, y = 84, w = W_ - 72, h = H_ - 134;
-                panel(dl, x, y, w, h);
-                const char *cur_cheat_slot = cheats_slot_name();
-                float ly = y + 22;
-                text(dl, F_H1, 30, x + 26, ly, C_TEXT, TR("Cheats", "Cheats"));
-
-                // Independent Violet | Scarlet selector (never changes Play selection)
-                {
-                    float sw = 180, sh = 30, sx = x + w - 26 - (sw * 2 + 8);
-                    struct { const char *slot, *label; } copts[2] = {
-                        {"violet", "Pokémon Violet"}, {"scarlet", "Pokémon Scarlet"},
-                    };
-                    panel(dl, sx - 3, ly, sw * 2 + 8, sh + 6, IM_COL32(255, 255, 255, 10), IM_COL32(255, 255, 255, 34), 10);
-                    for (int gi = 0; gi < 2; gi++) {
-                        bool on = !strcmp(cur_cheat_slot, copts[gi].slot);
-                        float sbx = sx + gi * (sw + 2);
-                        ImGui::SetCursorScreenPos(P(sbx, ly + 3));
-                        char bid[32];
-                        snprintf(bid, sizeof bid, "##cheats_game_%s", copts[gi].slot);
-                        if (ImGui::InvisibleButton(bid, ImVec2(sw * g_s, sh * g_s)) && !on) {
-                            g_cheats_slot = copts[gi].slot;
-                            g_cheat_msg.clear();
-                            cur_cheat_slot = cheats_slot_name();
-                            for (auto &c : g_cheats) c.applied = false;
-                        }
-                        bool hov = ImGui::IsItemHovered();
-                        ImU32 bg = on ? (gi == 0 ? IM_COL32(138, 102, 224, 235) : IM_COL32(218, 86, 72, 235))
-                                      : (hov ? IM_COL32(255, 255, 255, 24) : 0);
-                        if (bg) dl->AddRectFilled(P(sbx, ly + 3), P(sbx + sw, ly + 3 + sh), bg, 8 * g_s);
-                        ImVec2 ts = text_size(F_LABEL, 13, copts[gi].label);
-                        text(dl, F_LABEL, 13, sbx + (sw - ts.x) / 2, ly + 3 + (sh - ts.y) / 2,
-                             on ? IM_COL32(255, 255, 255, 255) : C_SOFT, copts[gi].label);
-                    }
-                }
-                ly += 44;
-
-                std::string s0 = save_slot0_for_slot(cur_cheat_slot), main_path = s0 + "/main";
-                bool has_save = file_exists(main_path);
-                time_t st = 0;
-                unsigned long long sb = 0;
-                if (has_save) tree_stat(s0.c_str(), st, sb);
-                panel(dl, x + 26, ly, w - 52, 52,
-                      has_save ? IM_COL32(63, 208, 201, 20) : IM_COL32(242, 181, 68, 20),
-                      has_save ? IM_COL32(63, 208, 201, 70) : IM_COL32(242, 181, 68, 70), 12);
-                text(dl, F_LABEL, 14, x + 42, ly + 8, has_save ? C_TEAL : C_GOLD_HI,
-                     has_save ? TR("Target save ready (automatic backup created before every edit)",
-                                   "Save alvo pronto (backup automático criado antes de cada edição)")
-                              : TR("No save file found for this game yet", "Nenhum save encontrado para este jogo ainda"));
-                text(dl, F_BODY, 12, x + 42, ly + 28, C_SOFT,
-                     has_save ? (main_path + " · " + fmt_size(sb) + " · " + fmt_time(st)).c_str() : main_path.c_str());
-                ly += 64;
-
-                // Category filter pills + search box + Apply All in Category
-                const char *cat_names[4] = {TR("All", "Todos"), TR("Items", "Itens"), TR("Training", "Treino"), "TMs"};
-                float cx = x + 26;
-                for (int ci = 0; ci < 4; ci++) {
-                    float cw_btn = text_size(F_LABEL, 13, cat_names[ci]).x + 26;
-                    bool on = g_cheat_cat == ci;
-                    ImGui::SetCursorScreenPos(P(cx, ly));
-                    ImGui::PushID(500 + ci);
-                    if (ImGui::InvisibleButton("##cheat_cat", ImVec2(cw_btn * g_s, 32 * g_s))) g_cheat_cat = ci;
-                    bool hov = ImGui::IsItemHovered();
-                    ImGui::PopID();
-                    dl->AddRectFilled(P(cx, ly), P(cx + cw_btn, ly + 32),
-                                      on ? IM_COL32(63, 208, 201, 48) : (hov ? IM_COL32(255, 255, 255, 22) : IM_COL32(255, 255, 255, 10)),
-                                      8 * g_s);
-                    if (on) dl->AddRect(P(cx, ly), P(cx + cw_btn, ly + 32), C_TEAL, 8 * g_s, 0, 1.2f * g_s);
-                    ImVec2 ts = text_size(F_LABEL, 13, cat_names[ci]);
-                    text(dl, F_LABEL, 13, cx + (cw_btn - ts.x) / 2, ly + (32 - ts.y) / 2, on ? C_TEAL : C_SOFT, cat_names[ci]);
-                    cx += cw_btn + 8;
-                }
-
-                float apply_all_w = 220;
-                float search_w = (x + w - 26 - apply_all_w - 12) - (cx + 8);
-                if (search_w < 160) search_w = 160;
-                ImGui::SetCursorScreenPos(P(cx + 8, ly));
-                ImGui::PushItemWidth(search_w * g_s);
-                ImGui::InputTextWithHint("##cheat_search", TR("Search cheats...", "Buscar cheats..."),
-                                         g_cheat_search, sizeof g_cheat_search);
-                ImGui::PopItemWidth();
-
-                std::vector<int> visible;
-                std::string needle = lower(g_cheat_search);
-                int n_cheats = (int)(sizeof g_cheats / sizeof *g_cheats);
-                for (int i = 0; i < n_cheats; i++) {
-                    if (g_cheat_cat != CHEAT_CAT_ALL && g_cheats[i].category != g_cheat_cat) continue;
-                    if (!needle.empty()) {
-                        std::string hay = lower(g_cheats[i].name_en) + " " + lower(g_cheats[i].name_pt) + " " +
-                                          lower(g_cheats[i].desc_en) + " " + lower(g_cheats[i].desc_pt);
-                        if (hay.find(needle) == std::string::npos) continue;
-                    }
-                    visible.push_back(i);
-                }
-
-                if (button("##apply_cat", TR("Apply all in category", "Aplicar tudo na categoria"),
-                           x + w - 26 - apply_all_w, ly - 2, apply_all_w, 36, BTN_PRIMARY, has_save && !visible.empty(),
-                           IC_CHECK, F_LABEL, 13, false)) {
-                    std::vector<int> batch;  // (toggles only switch one at a time, from their own row)
-                    for (int i : visible)
-                        if (!g_cheats[i].toggle) batch.push_back(i);
-                    cheats_apply(cur_cheat_slot, batch);
-                }
-                ly += 46;
-
-                float msg_h = g_cheat_msg.empty() ? 0 : 30;
-                float list_h = (y + h - 18 - msg_h) - ly;
-                if (list_h < 120) list_h = 120;
-                ImGui::SetCursorScreenPos(P(x + 20, ly));
-                ImGui::BeginChild("##cheats_list", S(w - 40, list_h), 0, ImGuiWindowFlags_NavFlattened);
-                ImDrawList *cl = ImGui::GetWindowDrawList();
-                if (visible.empty()) {
-                    ImVec2 o = ImGui::GetCursorScreenPos();
-                    cl->AddText(F_BODY, 14 * g_fb * g_s, ImVec2(o.x + 8 * g_s, o.y + 10 * g_s), C_MUTED,
-                                TR("No cheats match your filter.", "Nenhum cheat corresponde ao filtro."));
-                }
-                for (int idx : visible) {
-                    CheatEntry &c = g_cheats[idx];
-                    ImVec2 o = ImGui::GetCursorScreenPos();
-                    ImVec2 save_o = g_o;
-                    g_o = o;
-                    float rw = w - 56, rh = 68;
-                    cl->AddRectFilled(P(0, 0), P(rw, rh), IM_COL32(255, 255, 255, 13), 12 * g_s);
-                    const char *cname = g_pt ? c.name_pt : c.name_en;
-                    const char *cdesc = g_pt ? c.desc_pt : c.desc_en;
-                    const char *ccat = cat_names[c.category >= 1 && c.category <= 3 ? c.category : 0];
-
-                    ImVec2 nt = text(cl, F_LABEL, 16, 18, 12, C_TEXT, cname);
-                    text(cl, F_SMALL, 12, 28 + nt.x, 14, C_TEAL, ccat);
-                    if (c.applied) {
-                        const char *ok_lbl = TR("Applied", "Aplicado");
-                        float bx_ok = 40 + nt.x + text_size(F_SMALL, 12, ccat).x;
-                        float bw_ok = text_size(F_SMALL, 12, ok_lbl).x + 16;
-                        cl->AddRectFilled(P(bx_ok, 11), P(bx_ok + bw_ok, 31), IM_COL32(78, 203, 138, 42), 6 * g_s);
-                        text(cl, F_SMALL, 12, bx_ok + 8, 14, C_GREEN, ok_lbl);
-                    }
-                    text(cl, F_BODY, 13, 18, 38, C_SOFT, cdesc);
-
-                    ImGui::PushID(idx);
-                    float rx = rw - 126;
-                    if (c.toggle) {
-                        // State from the save (g_shiny_state); a failed edit leaves it as the save says.
-                        cheat_refresh_shiny(cur_cheat_slot, false);
-                        const CheatToggleState &ts = g_shiny_state;
-                        const char *st_lbl;
-                        ImU32 st_col;
-                        if (!ts.valid) st_lbl = TR("State unknown", "Estado desconhecido"), st_col = C_GOLD_HI;
-                        else if (ts.owned && !ts.can_remove)
-                            st_lbl = ts.dex_complete ? TR("ON · locked: Paldea Pokédex complete", "ON · bloqueado: Pokédex de Paldea completa")
-                                                     : TR("ON · locked: Pokédex couldn't be verified", "ON · bloqueado: Pokédex não verificada"),
-                            st_col = C_TEAL;
-                        else if (ts.owned) st_lbl = "ON", st_col = C_GREEN;
-                        else st_lbl = "OFF", st_col = C_SOFT;
-                        bool turn_off = ts.valid && ts.owned;
-                        bool enabled = has_save && c.supported && ts.valid && (!ts.owned || ts.can_remove);
-                        // The switch itself is clickable (it was only drawn until 2026-12-01: clicking what looks like
-                        // the toggle did nothing, only the button beside it acted), with the button's rules and action.
-                        float swx = rx - 16 - 52, swy = 21, sww = 52, swh = 26;
-                        ImGui::SetCursorScreenPos(P(swx, swy));
-                        ImGui::BeginDisabled(!enabled);
-                        bool sw_pressed = ui_invisible_button("##toggle_switch", S(sww, swh), ImGuiButtonFlags_EnableNav);
-                        bool sw_hot = enabled && item_hot();
-                        ImGui::EndDisabled();
-                        if (sw_hot && ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                        bool on = ts.valid && ts.owned;
-                        ImU32 track = !ts.valid ? IM_COL32(255, 255, 255, 18)
-                                      : on ? (enabled ? IM_COL32(78, 203, 138, sw_hot ? 255 : 220) : IM_COL32(63, 208, 201, 120))
-                                           : IM_COL32(255, 255, 255, sw_hot ? 60 : 36);
-                        cl->AddRectFilled(P(swx, swy), P(swx + sww, swy + swh), track, swh / 2 * g_s);
-                        float kx = on ? swx + sww - swh / 2 : swx + swh / 2;
-                        cl->AddCircleFilled(P(kx, swy + swh / 2), (swh / 2 - 3) * g_s,
-                                            enabled ? IM_COL32(255, 255, 255, 255) : IM_COL32(255, 255, 255, 120));
-                        ImVec2 sts = text_size(F_SMALL, 12, st_lbl);
-                        text(cl, F_SMALL, 12, swx - 10 - sts.x, 27, st_col, st_lbl);
-                        bool bt_pressed = button("##toggle_one", turn_off ? TR("Turn off", "Desligar") : TR("Turn on", "Ligar"),
-                                                 rx, 16, 112, 36, BTN_SECONDARY, enabled, IC_CHECK, F_LABEL, 13, false);
-                        if ((sw_pressed || bt_pressed) && enabled) {
-                            fprintf(stderr, "[launcher] shiny charm toggle (%s): %s\n", cur_cheat_slot, turn_off ? "off" : "on");
-                            if (turn_off) cheats_apply(cur_cheat_slot, {}, c.id);
-                            else cheats_apply(cur_cheat_slot, {idx});
-                            c.applied = false;
-                            cheat_refresh_shiny(cur_cheat_slot, true);
-                        }
-                        if (!ts.valid && !ts.err.empty()) text(cl, F_SMALL, 11, 18, 56, C_GOLD_HI, ts.err.c_str(), rw - 160);
-                    } else if (button("##apply_one", TR("Apply", "Aplicar"), rx, 16, 112, 36, BTN_SECONDARY,
-                               has_save && c.supported, IC_CHECK, F_LABEL, 13, false)) {
-                        cheats_apply(cur_cheat_slot, {idx});
-                    }
-                    if (c.has_qty) {
-                        static int edit_idx = -1;
-                        static char edit_buf[16] = "";
-                        static bool edit_focus = false;
-                        float qx = rx - 156;
-                        if (button("##minus", "-", qx, 16, 32, 36, BTN_SECONDARY, c.qty > 1, IC_NONE, F_LABEL, 15, false)) {
-                            c.qty = c.qty > 10 ? c.qty - 10 : 1;
-                            if (edit_idx == idx) edit_idx = -1;
-                        }
-                        if (edit_idx == idx) {
-                            cl->AddRectFilled(P(qx + 38, 16), P(qx + 106, 52), IM_COL32(0, 0, 0, 90), 8 * g_s);
-                            cl->AddRect(P(qx + 38, 16), P(qx + 106, 52), C_TEAL, 8 * g_s, 0, 1.4f * g_s);
-                            ImGui::SetCursorScreenPos(P(qx + 42, 20));
-                            ImGui::PushItemWidth(60 * g_s);
-                            if (edit_focus) {
-                                ImGui::SetKeyboardFocusHere();
-                                edit_focus = false;
-                            }
-                            bool enter = ImGui::InputText("##qty_in", edit_buf, sizeof edit_buf,
-                                                          ImGuiInputTextFlags_CharsDecimal |
-                                                          ImGuiInputTextFlags_EnterReturnsTrue |
-                                                          ImGuiInputTextFlags_AutoSelectAll);
-                            ImGui::PopItemWidth();
-                            if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-                                edit_idx = -1;
-                            } else if (enter || ImGui::IsItemDeactivatedAfterEdit() ||
-                                       (!ImGui::IsItemActive() && ImGui::IsMouseClicked(0))) {
-                                c.qty = cheat_parse_clamp_qty(edit_buf, c.qty, c.max_qty);
-                                edit_idx = -1;
-                            }
-                        } else {
-                            ImGui::SetCursorScreenPos(P(qx + 38, 16));
-                            bool clicked = ui_invisible_button("##qty_edit", S(68, 36), ImGuiButtonFlags_EnableNav);
-                            bool qhov = item_hot();
-                            cl->AddRectFilled(P(qx + 38, 16), P(qx + 106, 52),
-                                              qhov ? IM_COL32(255, 255, 255, 24) : IM_COL32(0, 0, 0, 60), 8 * g_s);
-                            if (qhov) cl->AddRect(P(qx + 38, 16), P(qx + 106, 52), IM_COL32(255, 255, 255, 65), 8 * g_s, 0, 1.0f * g_s);
-                            char qbuf[24];
-                            snprintf(qbuf, sizeof qbuf, "x%d", c.qty);
-                            ImVec2 qts = text_size(F_LABEL, 14, qbuf);
-                            text(cl, F_LABEL, 14, qx + 38 + (68 - qts.x) / 2, 16 + (36 - qts.y) / 2, C_TEXT, qbuf);
-                            if (clicked) {
-                                edit_idx = idx;
-                                snprintf(edit_buf, sizeof edit_buf, "%d", c.qty);
-                                edit_focus = true;
-                            }
-                        }
-                        if (button("##plus", "+", qx + 112, 16, 32, 36, BTN_SECONDARY, c.qty < c.max_qty, IC_NONE, F_LABEL, 15, false)) {
-                            c.qty = c.qty + 10 <= c.max_qty ? c.qty + 10 : c.max_qty;
-                            if (edit_idx == idx) edit_idx = -1;
-                        }
-                    }
-                    ImGui::PopID();
-                    g_o = save_o;
-                    ImGui::SetCursorScreenPos(ImVec2(o.x, o.y + (rh + 8) * g_s));
-                    ImGui::Dummy(ImVec2(1, 0));
-                }
-                ImGui::EndChild();
-
-                if (!g_cheat_msg.empty())
-                    text(dl, F_BODY, 14, x + 26, y + h - 34, g_cheat_failed ? C_RED : C_GREEN, g_cheat_msg.c_str(), w - 52);
-
-                bar = {C_TEAL, TR("Cheats edit your saved game safely via PKHeX.Core with automatic backups",
-                                  "Os cheats editam o save com segurança via PKHeX.Core e backup automático")};
-                if (back_key) g_tab = TAB_PLAY, g_focus_play = true;
-            }
-
-            // ================= Settings: global graphics, audio, controls & performance (shared across Violet & Scarlet)
+            // ================= Settings: graphics, audio, controls & performance
             if (g_tab == TAB_SETTINGS) {
                 float sc = ds.y / 1080.0f;
                 ImGui::SetCursorScreenPos(P(40, 80));
@@ -3784,8 +2756,8 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                 menu_tabs_draw(sc, g_font_small, g_font_menu, false, NULL);
                 ImGui::PopFont();
                 ImGui::EndChild();
-                bar = {C_TEAL, TR("Global settings apply to both Violet and Scarlet · in game: F1",
-                                  "Configurações globais valem para Violet e Scarlet · no jogo: F1")};
+                bar = {C_TEAL, TR("These settings are also in game: F1",
+                                  "Estas configurações também ficam no jogo: F1")};
                 if (back_key && !controls_ui_took_back() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
                     bind_capture_cancel();
                     settings_save();
@@ -3793,7 +2765,7 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                 }
             }
 
-            // ================= Files: independent per-game file & DLC inspection/cleanup + shared fonts
+            // ================= Files: the game files (inspection, cleanup) + the shared fonts
             if (g_tab == TAB_FILES) {
                 const char *cur_f_slot = files_slot_name();
                 std::string f_dir = resolve_slot_dir(cur_f_slot);
@@ -3802,37 +2774,8 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                 float x = 56, gap = 20, cw = (W_ - 112 - gap) / 2, y = 88, h = H_ - 48 - 24 - y;
                 panel(dl, x, y, cw, h);
                 float ly = y + 20;
-                const char *f_title = !strcmp(cur_f_slot, "scarlet") ? TR("Files · Scarlet", "Arquivos · Scarlet")
-                                                                     : TR("Files · Violet", "Arquivos · Violet");
+                const char *f_title = TR("Files", "Arquivos");
                 ly += text(dl, F_H1, 30, x + 26, ly, C_TEXT, f_title).y + 8;
-                {
-                    float sw = (cw - 60) / 2, sh = 30;
-                    struct { const char *slot, *label; } fopts[2] = {
-                        {"violet", "Pokémon Violet"}, {"scarlet", "Pokémon Scarlet"},
-                    };
-                    panel(dl, x + 26, ly, cw - 52, sh + 6, IM_COL32(255, 255, 255, 10), IM_COL32(255, 255, 255, 34), 10);
-                    for (int gi = 0; gi < 2; gi++) {
-                        bool on = !strcmp(cur_f_slot, fopts[gi].slot);
-                        float fbx = x + 29 + gi * (sw + 2);
-                        ImGui::SetCursorScreenPos(P(fbx, ly + 3));
-                        char bid[32];
-                        snprintf(bid, sizeof bid, "##files_game_%s", fopts[gi].slot);
-                        if (ImGui::InvisibleButton(bid, ImVec2(sw * g_s, sh * g_s)) && !on) {
-                            g_files_slot = fopts[gi].slot;
-                            cur_f_slot = files_slot_name();
-                            f_dir = resolve_slot_dir(cur_f_slot);
-                            f_msg.clear();
-                        }
-                        bool hov = ImGui::IsItemHovered();
-                        ImU32 bg = on ? (gi == 0 ? IM_COL32(138, 102, 224, 235) : IM_COL32(218, 86, 72, 235))
-                                      : (hov ? IM_COL32(255, 255, 255, 24) : 0);
-                        if (bg) dl->AddRectFilled(P(fbx, ly + 3), P(fbx + sw, ly + 3 + sh), bg, 8 * g_s);
-                        ImVec2 ts = text_size(F_LABEL, 13, fopts[gi].label);
-                        text(dl, F_LABEL, 13, fbx + (sw - ts.x) / 2, ly + 3 + (sh - ts.y) / 2,
-                             on ? IM_COL32(255, 255, 255, 255) : C_SOFT, fopts[gi].label);
-                    }
-                    ly += sh + 14;
-                }
                 std::string f_status = check_game_files(f_dir);
                 const GameIdentity *fgid = game_identity_for_dir(f_dir.c_str());
                 double f_gb = is_dir(f_dir.c_str()) ? rt_game_files_size(f_dir.c_str()) / 1e9 : 0.0;
@@ -3845,17 +2788,8 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                 snprintf(fmeta, sizeof fmeta, "%s · %.2f GB · %s", f_dir.c_str(), f_gb,
                          f_status.empty() ? TR("Ready", "Pronto") : f_status.c_str());
                 text(dl, F_BODY, 13, x + 44, ly + 60, C_SOFT, fmeta);
-                int dlc_cnt = 0;
-                if (DIR *ad = opendir((f_dir + "/aoc").c_str())) {
-                    while (struct dirent *ae = readdir(ad)) {
-                        size_t al = strlen(ae->d_name);
-                        if (al > 4 && !strcmp(ae->d_name + al - 4, ".bin")) dlc_cnt++;
-                    }
-                    closedir(ad);
-                }
                 char dmeta[128];
-                snprintf(dmeta, sizeof dmeta, TR("DLC packages: %d · Shared cache: cache/objects",
-                                                 "Pacotes DLC: %d · Cache compartilhado: cache/objects"), dlc_cnt);
+                snprintf(dmeta, sizeof dmeta, "%s", TR("Shader cache: cache/", "Cache de shaders: cache/"));
                 text(dl, F_BODY, 13, x + 44, ly + 84, C_MUTED, dmeta);
                 ly += 132;
                 float bx = x + 26;
@@ -3879,7 +2813,7 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                 if (begin_question("##delfiles_tab", s)) {
                     ImGui::PushTextWrapPos(0);
                     ImGui::Text(TR("Delete %s game files (%.2f GB)?", "Apagar arquivos de %s (%.2f GB)?"),
-                                !strcmp(cur_f_slot, "scarlet") ? "Pokémon Scarlet" : "Pokémon Violet", f_gb);
+                                "Super Mario Odyssey", f_gb);
                     ImGui::TextDisabled("%s", TR("Saves, shared mods and global settings are kept.",
                                                  "Saves, mods compartilhados e configurações globais ficam."));
                     ImGui::PopTextWrapPos();
@@ -3931,35 +2865,35 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                 if (!g_font_msg.empty())
                     text(dl, F_BODY, 14, rx + 26, ry + 58, C_SOFT, g_font_msg.c_str(), cw - 52);
 
-                bar = {C_TEAL, TR("Game files and DLC are managed independently per title",
-                                  "Arquivos do jogo e DLC são gerenciados de forma independente por título")};
+                bar = {C_TEAL, TR("Your game files, as set up from your own dump",
+                                  "Os seus arquivos do jogo, preparados a partir do seu próprio dump")};
                 if (back_key) g_tab = TAB_PLAY, g_focus_play = true;
             }
 
             // ================= About
             if (g_tab == TAB_ABOUT) {
                 float x = 72, w = fminf(760, W_ - 144), y = 100;
-                y += text(dl, F_H1, 40, x, y, C_TEXT, "PokeV-Recomp").y + 4;
+                y += text(dl, F_H1, 40, x, y, C_TEXT, "SMO-Recomp").y + 4;
                 y += text(dl, F_LABEL, 16, x, y, C_GOLD_HI,
                           (std::string(TR("Version ", "Versão ")) + tag_label(LARECOMP_VERSION, false)).c_str()).y + 18;
-                const char *about = TR("A PC port of Pokémon Scarlet & Violet made by static recompilation: the game's code is "
+                const char *about = TR("A PC port of Super Mario Odyssey made by static recompilation: the game's code is "
                                        "turned into native code for your PC, and the Switch's system and graphics are "
-                                       "rebuilt around it. Built on LAS Recomp by Peiikai and its contributors, with "
+                                       "rebuilt around it. Forked from PokeV-Recomp, built on LAS Recomp by Peiikai and its contributors, with "
                                        "Ryujinx as a reference.\n\nNo part of the game is included: you bring your own "
-                                       "dump and keys. Pokémon and Nintendo Switch are trademarks of their owners; this "
+                                       "dump and keys. Super Mario Odyssey and Nintendo Switch are trademarks of Nintendo; this "
                                        "project isn't affiliated with them.",
-                                       "Um port para PC de Pokémon Violet e Scarlet feito por recompilação estática: o código "
+                                       "Um port para PC de Super Mario Odyssey feito por recompilação estática: o código "
                                        "do jogo vira código nativo para o seu PC, e o sistema e os gráficos do Switch são "
-                                       "refeitos em volta dele. Feito sobre o LAS Recomp, do Peiikai e colaboradores, com "
+                                       "refeitos em volta dele. Derivado do PokeV-Recomp, feito sobre o LAS Recomp, do Peiikai e colaboradores, com "
                                        "o Ryujinx como referência.\n\nNenhuma parte do jogo vem junto: você usa o seu "
-                                       "próprio dump e as suas chaves. Pokémon e Nintendo Switch são marcas dos seus donos; "
+                                       "próprio dump e as suas chaves. Super Mario Odyssey e Nintendo Switch são marcas da Nintendo; "
                                        "este projeto não tem ligação com eles.");
                 y += text(dl, F_BODY, 16, x, y, C_SOFT, about, w).y + 26;
                 if (button("##gh", TR("Project page (GitHub)", "Página do projeto (GitHub)"), x, y, 0, 48, BTN_SECONDARY))
-                    SDL_OpenURL("https://github.com/didslima/PokeV-Recomp");
+                    SDL_OpenURL("https://github.com/hrrzjhnny/smo-recomp");
                 float bx2 = x + ImGui::GetItemRectSize().x / g_s + 12;
                 if (button("##issues", TR("Report a problem", "Relatar um problema"), bx2, y, 0, 48, BTN_SECONDARY))
-                    SDL_OpenURL("https://github.com/didslima/PokeV-Recomp/issues");
+                    SDL_OpenURL("https://github.com/hrrzjhnny/smo-recomp/issues");
                 bx2 += ImGui::GetItemRectSize().x / g_s + 12;
                 if (button("##logs", TR("Open the logs folder", "Abrir a pasta de logs"), bx2, y, 0, 48, BTN_SECONDARY, true, IC_FOLDER))
                     reveal_folder("logs");
@@ -4153,7 +3087,7 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                                            (std::string(TR("Update Available: ", "Atualização disponível: ")) +
                                             updater_tag_label(ms.latest_tag, true)).c_str());
                     } else {
-                        ImGui::Text("%s", TR("PokeV-Recomp Updates", "Atualizações do PokeV-Recomp"));
+                        ImGui::Text("%s", TR("SMO-Recomp Updates", "Atualizações do SMO-Recomp"));
                     }
                     ImGui::PopFont();
                     if (ms.is_prerelease_channel) {
@@ -4347,7 +3281,7 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                         ImGui::PushFont(g_font_menu);
                         ImGui::TextColored(ImVec4(1, 0.72f, 0.4f, 1), "%s",
                                            (std::string(is_win_zip
-                                                            ? TR("Update PokeV-Recomp to ", "Atualizar PokeV-Recomp para ")
+                                                            ? TR("Update SMO-Recomp to ", "Atualizar SMO-Recomp para ")
                                                             : TR("Update AppImage to ", "Atualizar AppImage para ")) +
                                             updater_tag_label(ms.latest_tag, false) + "?").c_str());
                         ImGui::PopFont();
@@ -4607,7 +3541,7 @@ extern "C" int launcher_prepare(const char *root, const char *game_path, const c
         }
     } else {
         if (!game_path || !*game_path) {
-            fprintf(stderr, "No game path provided. Select your Pokémon Violet 4.0.0 copy or pass --game=<path>.\n");
+            fprintf(stderr, "No game path provided. Select your Super Mario Odyssey 1.3.0 copy or pass --game=<path>.\n");
             return 1;
         }
         printf("progress 0.01 Checking game files...\n");
@@ -4648,7 +3582,7 @@ extern "C" int launcher_prepare(const char *root, const char *game_path, const c
                 if (pkgs.empty()) {
                     fprintf(stderr, "%s\n",
                             compressed ? "Your dump is compressed (.nsz / .xcz): decompress it to .nsp / .xci first."
-                                       : "No Pokémon Violet or Scarlet game files (.nsp, .xci, or exefs+romfs) found in that folder.");
+                                       : "No Super Mario Odyssey game files (.nsp, .xci, or exefs+romfs) found in that folder.");
                     return 1;
                 }
                 for (const auto &d : dlcs) {

@@ -391,20 +391,10 @@ extern "C" void controls_tab_draw(float scale) {
                       "Os ícones de botões que o jogo mostra. Auto: os do controle conectado (os do teclado se não houver "
                       "controle). Vale a partir do próximo início."));
     }
-    opt_toggle(TR("Battle moves by position", "Golpes por posição"), &g_settings.battle_abxy_position, false,
-               TR("While ZL is held, the controller's A / B / X / Y go by position (the Switch's A on the right), so each "
-                  "move is on the button where the game draws it. The rest of the game keeps your bindings.",
-                  "Com ZL segurado, o A / B / X / Y do controle valem pela posição (o A do Switch fica à direita), então cada "
-                  "golpe fica no botão onde o jogo desenha ele. O resto do jogo mantém os seus comandos."));
-    opt_toggle(TR("Xbox attack layout", "Layout de golpes Xbox"), &g_settings.xbox_attack_layout, false,
-               TR("Place battle moves at their bound controller buttons without changing controls. Prepared automatically. "
-                  "Leave Battle moves by position off. Restart after changing this option or bindings.",
-                  "Posiciona os golpes nos botões configurados do controle, sem alterar os comandos. Preparado automaticamente. "
-                  "Deixe Golpes por posição desligado. Reinicie após mudar esta opção ou os comandos."));
     {
         const char *const names[] = {TR("Game layout", "Layout do jogo"), TR("Controller convention", "Padrão do controle")};
         opt_choice(TR("Confirm button", "Botão de confirmar"), &g_settings.menu_confirm, names, 2, MENU_CONFIRM_CONTROLLER,
-                   TR("Which button confirms in PokeV-Recomp's menus.", "Qual botão confirma nos menus do PokeV-Recomp."));
+                   TR("Which button confirms in SMO-Recomp's menus.", "Qual botão confirma nos menus do SMO-Recomp."));
     }
 
     stick_mouse_rows();

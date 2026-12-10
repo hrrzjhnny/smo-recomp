@@ -1,4 +1,4 @@
-// Standalone Windows Update Helper (PokeV-Recomp-updater.exe)
+// Standalone Windows Update Helper (SMO-Recomp-updater.exe)
 // Zero third-party DLL dependencies: uses only Win32 APIs (kernel32).
 // Performs PID-reuse-safe parent wait, lock verification, manifest-driven backup,
 // transactional swap, post-install validation, automatic rollback, and relaunch.
@@ -242,7 +242,7 @@ static bool is_protected_user_rel_w(const std::wstring &rel_low) {
         rel_low == L"gamecontrollerdb.txt" || rel_low == L"lasrecomp.log") {
         return true;
     }
-    if (rel_low.rfind(L".pokev-recomp.", 0) == 0 || rel_low.rfind(L".update-staging", 0) == 0) {
+    if (rel_low.rfind(L".smo-recomp.", 0) == 0 || rel_low.rfind(L".update-staging", 0) == 0) {
         return true;
     }
     static const wchar_t *const k_dirs[] = {
@@ -312,7 +312,7 @@ static bool collect_relative_files(const std::wstring &base_dir, const std::wstr
 
 static bool validate_critical_install_files(const std::wstring &install_dir, std::string &out_missing) {
     static const wchar_t *const k_critical[] = {
-        L"PokeV-Recomp.exe",
+        L"SMO-Recomp.exe",
         L"za-default.ini",
         L"recomplauncher.json",
         L"gamelib-src\\gamelib_entry.c",
@@ -330,7 +330,7 @@ static bool validate_critical_install_files(const std::wstring &install_dir, std
 }
 
 static void relaunch_app(const std::wstring &install_dir) {
-    std::wstring exe_path = join_path(install_dir, L"PokeV-Recomp.exe");
+    std::wstring exe_path = join_path(install_dir, L"SMO-Recomp.exe");
     std::wstring cmd = L"\"" + exe_path + L"\"";
     STARTUPINFOW si{};
     si.cb = sizeof(si);
@@ -355,10 +355,10 @@ static int run_recover_mode(int argc, wchar_t **argv) {
     DWORD timeout_ms = (argc >= 8 && argv[7][0]) ? (DWORD)wcstoul(argv[7], nullptr, 10) : 15000;
     bool do_relaunch = (argc >= 9) ? (wcscmp(argv[8], L"0") != 0) : true;
 
-    std::wstring err_marker = join_path(install_dir, L".PokeV-Recomp.update-error.txt");
-    std::wstring progress_marker = join_path(install_dir, L".PokeV-Recomp.update-in-progress");
-    std::wstring notice_marker = join_path(install_dir, L".PokeV-Recomp.update-notice.txt");
-    std::wstring app_manifest_path = join_path(install_dir, L".PokeV-Recomp.app-manifest");
+    std::wstring err_marker = join_path(install_dir, L".SMO-Recomp.update-error.txt");
+    std::wstring progress_marker = join_path(install_dir, L".SMO-Recomp.update-in-progress");
+    std::wstring notice_marker = join_path(install_dir, L".SMO-Recomp.update-notice.txt");
+    std::wstring app_manifest_path = join_path(install_dir, L".SMO-Recomp.app-manifest");
     std::wstring staging_root = join_path(install_dir, L".update-staging");
     std::wstring staged_manifest_path = join_path(staging_root, L"manifest.txt");
 
@@ -371,20 +371,20 @@ static int run_recover_mode(int argc, wchar_t **argv) {
     // 1. Wait for main process to exit completely (inherited HANDLE prevents PID reuse)
     if (!wait_for_parent_exit(pid, handle_val, timeout_ms)) {
         return fail_keep_backup(
-            "Timed out waiting for PokeV-Recomp.exe to exit before recovering backup.", 1);
+            "Timed out waiting for SMO-Recomp.exe to exit before recovering backup.", 1);
     }
 
     // 2. Verify backup directory exists and contains files
     DWORD battr = GetFileAttributesW(to_long_win_path(backup_dir).c_str());
     if (battr == INVALID_FILE_ATTRIBUTES || (battr & FILE_ATTRIBUTE_DIRECTORY) == 0) {
         return fail_keep_backup(
-            "Recovery failed: .PokeV-Recomp.update.bak is missing. Please reinstall PokeV-Recomp.", 11);
+            "Recovery failed: .SMO-Recomp.update.bak is missing. Please reinstall SMO-Recomp.", 11);
     }
     std::vector<std::wstring> bak_files;
     collect_relative_files(backup_dir, L"", bak_files);
     if (bak_files.empty()) {
         return fail_keep_backup(
-            "Recovery failed: .PokeV-Recomp.update.bak is empty. Please reinstall PokeV-Recomp.", 11);
+            "Recovery failed: .SMO-Recomp.update.bak is empty. Please reinstall SMO-Recomp.", 11);
     }
 
     // 2b. Load & strictly validate manifests to identify new-only files from interrupted update
@@ -394,7 +394,7 @@ static int run_recover_mode(int argc, wchar_t **argv) {
         if (staged_manifest.empty() || !validate_manifest_list(staged_manifest)) {
             return fail_keep_backup(
                 "Recovery aborted: staged manifest is invalid or contains unsafe paths. "
-                "Backup preserved in .PokeV-Recomp.update.bak.",
+                "Backup preserved in .SMO-Recomp.update.bak.",
                 12);
         }
     }
@@ -458,7 +458,7 @@ static int run_recover_mode(int argc, wchar_t **argv) {
         if (!DeleteFileW(ldst.c_str())) {
             return fail_keep_backup(
                 "Recovery failed while removing new update file " + wide_to_utf8(rel) +
-                    ". Backup preserved in .PokeV-Recomp.update.bak.",
+                    ". Backup preserved in .SMO-Recomp.update.bak.",
                 6);
         }
         // Clean up empty parent directories created by the aborted update (RemoveDirectoryW fails if non-empty)
@@ -475,7 +475,7 @@ static int run_recover_mode(int argc, wchar_t **argv) {
         if (!move_file_mkdir(join_path(backup_dir, rel), join_path(install_dir, rel))) {
             return fail_keep_backup(
                 "Recovery failed while restoring " + wide_to_utf8(rel) +
-                    ". Backup preserved in .PokeV-Recomp.update.bak.",
+                    ". Backup preserved in .SMO-Recomp.update.bak.",
                 5);
         }
     }
@@ -531,9 +531,9 @@ int wmain(int argc, wchar_t **argv) {
     DWORD timeout_ms = (argc >= 11 && argv[10][0]) ? (DWORD)wcstoul(argv[10], nullptr, 10) : 15000;
     bool do_relaunch = (argc >= 12) ? (wcscmp(argv[11], L"0") != 0) : true;
 
-    std::wstring err_marker = join_path(install_dir, L".PokeV-Recomp.update-error.txt");
-    std::wstring progress_marker = join_path(install_dir, L".PokeV-Recomp.update-in-progress");
-    std::wstring app_manifest_path = join_path(install_dir, L".PokeV-Recomp.app-manifest");
+    std::wstring err_marker = join_path(install_dir, L".SMO-Recomp.update-error.txt");
+    std::wstring progress_marker = join_path(install_dir, L".SMO-Recomp.update-in-progress");
+    std::wstring app_manifest_path = join_path(install_dir, L".SMO-Recomp.app-manifest");
 
     auto fail_clean_only = [&](const std::string &msg, int code) {
         write_text_file(err_marker, msg);
@@ -543,7 +543,7 @@ int wmain(int argc, wchar_t **argv) {
 
     // 1. Wait for parent process to exit (inherited HANDLE prevents PID reuse)
     if (!wait_for_parent_exit(pid, handle_val, timeout_ms)) {
-        return fail_clean_only("Timed out waiting for PokeV-Recomp.exe to exit before updating.", 1);
+        return fail_clean_only("Timed out waiting for SMO-Recomp.exe to exit before updating.", 1);
     }
 
     // 2. Load new manifest + optional old manifest
@@ -663,7 +663,7 @@ int wmain(int argc, wchar_t **argv) {
     remove_tree_recursive(parent_dir(staged_dir));
     DeleteFileW(to_long_win_path(lock_path).c_str());
 
-    // 8. Relaunch updated PokeV-Recomp.exe
+    // 8. Relaunch updated SMO-Recomp.exe
     if (do_relaunch) {
         relaunch_app(install_dir);
     }

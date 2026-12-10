@@ -1,4 +1,4 @@
-// Where PokeV-Recomp keeps its files (runtime/paths.c).
+// Where SMO-Recomp keeps its files (runtime/paths.c).
 //
 // Data root: everything the app writes or the user brings - extracted/ (game files), rando/ (seeds), save/,
 // cache/ (shaders / pipelines), fonts/ (imported), larecomp.ini. rt_paths_init() picks it and makes it the
@@ -10,7 +10,7 @@
 //      app); asks to try again / use the default when it's missing (a drive not connected)
 //   4. macOS: ~/Library/Application Support/com.peiikai.lasrecomp (the .app bundle itself is never written to)
 //      Windows: the folder of the .exe (portable, no installer); refuses to start, with a message, if not writable
-//      Linux: $XDG_DATA_HOME/pokev-recomp (~/.local/share/pokev-recomp, RT_LINUX_DATA_DIR): PokeV-Recomp's own - not
+//      Linux: $XDG_DATA_HOME/smo-recomp (~/.local/share/smo-recomp, RT_LINUX_DATA_DIR): SMO-Recomp's own - not
 //      LAS Recomp's lasrecomp/, ZA Recomp's zarecomp/ or PokeL-ARecomp's plarecomp/ (their saves, larecomp.ini and
 //      extracted/ would be shared; v0.0.24 and earlier used plarecomp/ by mistake, issue #1)
 //      LARECOMP_DATA_HOME (tests) stands in for it.
@@ -26,7 +26,7 @@ extern "C" {
 #endif
 
 #define RT_BUNDLE_ID "com.peiikai.lasrecomp"
-#define RT_LINUX_DATA_DIR "pokev-recomp"  // (under $XDG_DATA_HOME, else ~/.local/share)
+#define RT_LINUX_DATA_DIR "smo-recomp"  // (under $XDG_DATA_HOME, else ~/.local/share)
 
 void rt_paths_init(void);         // first thing in main(), after plat_init
 const char *rt_data_root(void);   // absolute
@@ -38,11 +38,11 @@ bool rt_data_root_early(char *out, size_t n);
 // Choosing another data folder (the start screen). NULL = it can be changed; else why not (rules 1 / 2).
 const char *rt_data_root_fixed(void);
 typedef struct {
-    char path[1100];               // where the data would go: the folder picked, or a "PokeV-Recomp" folder in it
+    char path[1100];               // where the data would go: the folder picked, or a "SMO-Recomp" folder in it
                                    // when it holds other things
     unsigned long long bytes;      // the data now (saves, seeds, settings, fonts, caches, game files)
     unsigned long long need, free; // space a move needs there (little on the same drive: hard links), space there
-    bool has_data;                 // PokeV-Recomp data already there: used as is, not moved into
+    bool has_data;                 // SMO-Recomp data already there: used as is, not moved into
     char refuse[160];              // why it can't be the data folder ("" = it can)
 } RtDataTarget;
 void rt_data_target(const char *picked, RtDataTarget *t);

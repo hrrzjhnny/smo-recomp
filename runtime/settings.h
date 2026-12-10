@@ -139,18 +139,14 @@ typedef struct {
     char rando_options[48];  // the Randomizer tab's New seed options: a seed ID without its random part (empty = defaults)
     bool fps60_lock;  // with fps60: stays at 60 even when this PC can't hold it (slow motion below; runtime/hle/framepace.c)
     int ui_lang;      // UI_LANG_*: the start screen's language (runtime/ui/launcher.mm); auto = the system's
-    int active_game;  // ACTIVE_GAME_*: selected game in the launcher (auto / violet / scarlet)
     // mods/ folders (runtime/services/fs.c layers them): '|' between names. order: first wins where two replace the
     // same file (folders not listed come after, by name); off: not loaded. Edited on the start screen's Mods page.
     char mods_order[1024];
     char mods_off[1024];
-    char mods_violet_off[1024];
-    char mods_scarlet_off[1024];
 } Settings;
 
 
 enum { N_ENEMY_COLOUR_MODES = 3, N_SCREEN_FILTERS = 4 };
-enum { ACTIVE_GAME_AUTO = 0, ACTIVE_GAME_VIOLET = 1, ACTIVE_GAME_SCARLET = 2 };
 extern const char *const g_screen_filters[N_SCREEN_FILTERS];  // (the menu's names)
 extern const char *const g_enemy_colour_modes[N_ENEMY_COLOUR_MODES];  // (the menu's names)
 enum { UI_LANG_AUTO = 0, UI_LANG_EN = 1, UI_LANG_PT = 2 };
@@ -161,13 +157,11 @@ bool settings_ui_portuguese(void);
 // name is one of list's '|'-separated entries
 bool settings_list_has(const char *list, const char *name);
 
-// Whether mod `name` is enabled globally AND for `slot` ("violet" or "scarlet").
+// Whether mod `name` is on (not in mods_off). (slot: kept for the caller - there is one game)
 static inline bool settings_mod_enabled_for(const Settings *s, const char *name, const char *slot) {
+    (void)slot;
     if (!s || !name || !*name) return false;
-    if (settings_list_has(s->mods_off, name)) return false;
-    if (slot && !strcmp(slot, "scarlet")) return !settings_list_has(s->mods_scarlet_off, name);
-    if (slot && !strcmp(slot, "violet")) return !settings_list_has(s->mods_violet_off, name);
-    return true;
+    return !settings_list_has(s->mods_off, name);
 }
 
 extern Settings g_settings;

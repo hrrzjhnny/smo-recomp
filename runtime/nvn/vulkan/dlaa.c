@@ -3,7 +3,7 @@
 //
 // No NVIDIA SDK code or header is compiled in. NGX is loaded at run time from the driver's NGX core (_nvngx.dll, found
 // through HKLM\SOFTWARE\NVIDIA Corporation\Global\NGXCore); the DLSS model (nvngx_dlss.dll) is loaded by NGX from the
-// folder of PokeV-Recomp.exe. The few NGX types used are declared here from the SDK's documented ABI. This follows
+// folder of SMO-Recomp.exe. The few NGX types used are declared here from the SDK's documented ABI. This follows
 // totk-pc-recomp's runtime/vk_dlaa.c (valentderah, MIT licence), adapted to this backend; brought over from ZA Recomp
 // (github.com/Hexveil404/PokeZ-ARecomp runtime/nvn/vulkan/dlaa.c), whose temporal anti-aliasing this one is.
 //

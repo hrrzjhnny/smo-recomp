@@ -454,38 +454,6 @@ static void tab_display(bool in_game) {
     }
     opt_toggle(TR("Show FPS", "Mostrar FPS"), &g_settings.show_fps, false,
                TR("Shows the frame rate in the top right corner.", "Mostra a taxa de quadros no canto superior direito."));
-    {   // Pokémon Z-A's frame mode (runtime/hle/framepace.c rt_za_frame_cfg): applies from the next frame. Two rows: the
-        // rate, and whether 60 falls back to 30 by itself (fps60_lock off) - that fallback is the player's own choice,
-        // the recommended settings (settings.c) set 60 without it. Shown on the start screen too (saved for the next
-        // start); in game only with the frame hook (a supported game version).
-        extern bool g_za_frame_hook, g_fps60_fell_back;
-        if (!in_game || g_za_frame_hook) {  // (g_game_is_la stays 1 until the boot: no help on the start screen)
-            int fr = g_settings.fps60 ? 1 : 0;
-            const char *rates[] = {TR("30 fps (Switch)", "30 fps (Switch)"), "60 fps"};
-            if (opt_choice(TR("Frame rate", "Taxa de quadros"), &fr, rates, 2, 0,
-                           TR("30 fps: as on the Switch. 60 fps: the game presents every refresh and steps its world 1/60 s "
-                              "a frame - smoother, but it needs a fast CPU and GPU: the game counts frames, not time, so "
-                              "below 60 fps everything moves in slow motion (see the next option).",
-                              "30 fps: como no Switch. 60 fps: o jogo mostra um quadro a cada atualização da tela e avança o "
-                              "mundo 1/60 s por quadro - mais fluido, mas pede CPU e GPU rápidas: o jogo conta quadros, não "
-                              "tempo, então abaixo de 60 fps tudo fica em câmera lenta (veja a próxima opção).")))
-                g_settings.fps60 = fr == 1;
-            bool fall = !g_settings.fps60_lock;
-            ImGui::BeginDisabled(!g_settings.fps60);
-            if (opt_toggle(TR("Drop to 30 fps when needed", "Cair para 30 fps quando preciso"), &fall, false,
-                           TR("With 60 fps: when this PC doesn't keep 60 for a few seconds, the game goes back to 30 fps by "
-                              "itself instead of running in slow motion (choose 60 fps again to retry). Off: it stays at "
-                              "60 - smoother when the PC keeps up, slow motion whenever it doesn't.",
-                              "Com 60 fps: quando este PC não segura 60 por alguns segundos, o jogo volta para 30 fps sozinho "
-                              "em vez de rodar em câmera lenta (escolha 60 fps de novo para tentar outra vez). Desligado: "
-                              "fica em 60 - mais fluido quando o PC acompanha, câmera lenta quando não acompanha.")))
-                g_settings.fps60_lock = !fall;
-            ImGui::EndDisabled();
-            if (in_game && g_settings.fps60 && g_fps60_fell_back)
-                ImGui::TextColored(ImVec4(0.95f, 0.71f, 0.27f, 1), "%s",
-                                   TR("Running at 30 fps: this PC didn't keep 60 fps.", "Rodando a 30 fps: este PC não segurou 60 fps."));
-        }
-    }
     {   // (runtime/nvn/vulkan/textures.c vk_sampler_settings: every sampler made again, at once)
         int tf = g_settings.aniso16 ? 1 : 0;
         const char *tfs[] = {TR("Game's", "Do jogo"), TR("High", "Alta")};
@@ -544,32 +512,18 @@ static void tab_display(bool in_game) {
             g_settings.present_fifo = fp == 1;
     }
 #endif
-    {   // Pokémon Z-A's dynamic resolution (runtime/nvn/vulkan/exec.c vk_counter_mode)
-        extern bool g_za_frame_hook;
-        if (g_za_frame_hook) {
-            int dr = g_settings.game_drs ? 1 : 0;
-            const char *drs[] = {TR("Off (full)", "Desligada (cheia)"), TR("Game's", "Do jogo")};
-            if (opt_choice(TR("Dynamic resolution", "Resolução dinâmica"), &dr, drs, 2, 0,
-                           TR("Off: the game always renders at its full resolution - sharp. Game's: as on the Switch, it "
-                              "lowers the resolution (to about 55%) whenever it thinks the GPU is busy.",
-                              "Desligada: o jogo sempre renderiza na resolução cheia - nítido. Do jogo: como no Switch, ele "
-                              "baixa a resolução (para uns 55%) quando acha que a GPU está ocupada.")))
-                g_settings.game_drs = dr == 1;
-        }
-    }
     {   // the mode the game is told it runs in (runtime/services/am.c): read when the game starts
-        extern bool g_za_frame_hook;
-        if (g_za_frame_hook) {
+        {
             int hh = g_settings.opmode;
             const char *modes[] = {TR("Auto (handheld on a Steam Deck)", "Auto (portátil no Steam Deck)"),
-                                   TR("Docked (1080p)", "Na base (1080p)"), TR("Handheld (720p)", "Portátil (720p)")};
+                                   TR("Docked", "Na base"), TR("Handheld", "Portátil")};
             if (opt_choice(TR("Game mode", "Modo do jogo"), &hh, modes, 3, 0,
-                           TR("The mode the game believes it runs in, from the next start. Handheld: the game draws 720p and lighter "
-                              "effects, like on the Switch's own screen - far less for the GPU (a Steam Deck: ~25 fps instead of ~12). "
-                              "Docked: 1080p. Auto picks handheld on a Steam Deck.",
-                              "O modo em que o jogo acha que está, a partir do próximo início. Portátil: o jogo desenha em 720p "
-                              "com efeitos mais leves, como na tela do Switch - bem menos trabalho para a GPU (no Steam Deck: "
-                              "~25 fps em vez de ~12). Na base: 1080p. Auto escolhe portátil no Steam Deck.")))
+                           TR("The mode the game believes it runs in, from the next start. Docked: the game's TV picture (up to 1600 x "
+                              "900). Handheld: the Switch's own screen (up to 1280 x 720), lighter for the GPU. Auto picks "
+                              "handheld on a Steam Deck.",
+                              "O modo em que o jogo acha que está, a partir do próximo início. Na base: a imagem de TV do jogo "
+                              "(até 1600 x 900). Portátil: a tela do próprio Switch (até 1280 x 720), mais leve para a GPU. "
+                              "Auto escolhe portátil no Steam Deck.")))
                 g_settings.opmode = hh;
         }
     }
@@ -585,6 +539,13 @@ static void tab_display(bool in_game) {
     }
 
     opt_section(TR("Rendering", "Renderização"));
+    // Rows of engine features that don't work in Super Mario Odyssey yet, hidden until they do (the code stays):
+    // internal resolution (a render scale other than 1 draws its scene into a corner of the frame: runs s133 / s20,
+    // 2026-12-09 - Odyssey renders its own 1600 x 900, upscaled to the window), shadow resolution / sharpness (the same
+    // scaling), ambient occlusion, indirect light and the water effects (they never find Odyssey's lighting pass: no
+    // [gtao] lines), and FSR 2 / DLAA (they replace Pokémon Z-A's own temporal pass, not Odyssey's).
+#define SMO_UNSUPPORTED_ROWS 0
+#if SMO_UNSUPPORTED_ROWS  // (not working in Super Mario Odyssey yet: see the define above)
     // display order -> RES_* (the ini / enum order predates the menu order)
     // (up to 4x: 7680 x 4320, 8K - more only ran out of GPU memory, and sat next to 75% in the list)
     // (Match display in the middle: left from it 75% / 50% / 25%, right Dynamic then 1x-4x; user 2026-10-11)
@@ -620,6 +581,7 @@ static void tab_display(bool in_game) {
         if (opt_choice(TR("Internal resolution", "Resolução interna"), &ri, res, NRES, rdef, d, false))
             g_settings.res_mode = res_mode[ri], g_settings.res_auto = false;
     }
+#endif
     {   // each OS's own upscaler next to bilinear (UPSCALE_SHARP: MetalFX on macOS, AMD FSR 1 / Intel XeSS on Windows)
 #ifdef __APPLE__
         const char *ups[] = {TR("Bilinear", "Bilinear"), "MetalFX"};
@@ -677,6 +639,7 @@ static void tab_display(bool in_game) {
                   "blends only along them, so textures stay sharp. Most useful at a lower internal resolution.",
                   "Suaviza as bordas serrilhadas da imagem antes de ela ser ampliada para a janela. SMAA: acha as bordas "
                   "e mistura só ao longo delas, então as texturas continuam nítidas. Ajuda mais numa resolução interna menor."));
+#if SMO_UNSUPPORTED_ROWS  // (not working in Super Mario Odyssey yet: see the define above)
     {   // shadow map size (vulkan/textures.c tex_shadow_scale: taken at start) and filter width (vulkan/exec.c texture_info)
         const char *sz[] = {TR("Game's", "Do jogo"), "2x", "3x", "4x"};
         int si = g_settings.shadow_res - 1;
@@ -699,6 +662,7 @@ static void tab_display(bool in_game) {
         if (opt_choice(TR("Shadow sharpness", "Nitidez das sombras"), &sh, sz, 4, 0, shd))
             g_settings.shadow_sharp = sh + 1;
     }
+#endif
 #ifndef __APPLE__
     {   // (runtime/nvn/vulkan/exec.c post_process)
         const char *sh[] = {"Auto", TR("Off", "Desligada"), TR("Low", "Baixa"), TR("Medium", "Média"), TR("High", "Alta")};
@@ -711,6 +675,7 @@ static void tab_display(bool in_game) {
                       "Alta: sempre, mais forte a cada passo."));
     }
 #endif
+#if SMO_UNSUPPORTED_ROWS  // (not working in Super Mario Odyssey yet: see the define above)
     {   // GTAO (vulkan/exec.c gtao_*): Pokémon Z-A has no ambient occlusion of its own
         const char *ao[] = {TR("Off", "Desligado"), TR("Low", "Baixa"), TR("Medium", "Média"), TR("High", "Alta")};
         opt_choice(TR("Ambient occlusion", "Oclusão ambiente"), &g_settings.gtao, ao, 4, 0,
@@ -787,74 +752,9 @@ static void tab_display(bool in_game) {
                   "read in dark places. Off: the game's own colours. Changes at once.",
                   "Um visual estilizado: a água um pouco mais turquesa e levemente brilhante, para continuar clara e "
                   "fácil de ver em lugares escuros. Desligado: as cores do próprio jogo. Muda na hora."));
-    {   // town people with a model at once (hle/npc_shown.c: the character manager's limit, the game's 12)
-        static const int nv[] = {0, 24, 48, 64};
-        const char *ns[] = {TR("Game's (12)", "Do jogo (12)"), "24", "48", "64"};
-        int ni = 0;
-        for (int i = 0; i < 4; i++) if (nv[i] == g_settings.npc_shown) ni = i;
-        if (opt_choice(TR("People shown", "Pessoas visíveis"), &ni, ns, 4, 0,
-                       TR("How many of a town's people are shown at once. The game shows the 12 nearest and hides the "
-                          "rest, so a plaza's people pop in a few at a time as you walk up, and swap in and out in a "
-                          "crowd. More: the whole plaza from afar, at a little CPU and GPU time in big towns. Changes at "
-                          "once.",
-                          "Quantas pessoas de uma cidade aparecem de uma vez. O jogo mostra as 12 mais próximas e esconde "
-                          "o resto, então as pessoas de uma praça surgem aos poucos conforme você se aproxima, e trocam "
-                          "de lugar numa multidão. Mais: a praça inteira de longe, por um pouco de tempo da CPU e da GPU "
-                          "em cidades grandes. Muda na hora.")))
-            g_settings.npc_shown = nv[ni];
-    }
-    {   // how far town people keep their detailed models (hle/npc_detail.c: "chara_model" LOD distances, 8 / 15 / 30 m)
-        static const int dv[] = {1, 2, 4, 6};
-        const char *ds[] = {TR("Game's (8 m)", "Do jogo (8 m)"), "16 m", "32 m", "48 m"};
-        int di = 0;
-        for (int i = 0; i < 4; i++) if (dv[i] == g_settings.npc_detail) di = i;
-        if (opt_choice(TR("People detail", "Detalhe das pessoas"), &di, ds, 4, 0,
-                       TR("How far away people keep their full-detail model. The game swaps them to simpler models "
-                          "past 8 m (and again past 15 and 30 m), so a person changes model twice as you walk up. "
-                          "Farther: faces, hair and clothes stay sharp across a plaza, at a little GPU time in crowded "
-                          "towns. Changes at once.",
-                          "A que distância as pessoas mantêm o modelo com todos os detalhes. O jogo troca para modelos "
-                          "mais simples a partir de 8 m (e de novo a 15 e 30 m), então uma pessoa muda de modelo duas "
-                          "vezes conforme você se aproxima. Mais longe: rostos, cabelos e roupas nítidos por toda a "
-                          "praça, por um pouco de tempo da GPU em cidades cheias. Muda na hora.")))
-            g_settings.npc_detail = dv[di];
-    }
-    {   // how far Pokémon keep their detailed models (hle/npc_detail.c: "pokemon" LOD distances, 10 / 20 / 30 m)
-        static const int pv[] = {1, 2, 4, 6};
-        const char *ps[] = {TR("Game's (10 m)", "Do jogo (10 m)"), "20 m", "40 m", "60 m"};
-        int pi = 0;
-        for (int i = 0; i < 4; i++) if (pv[i] == g_settings.pokemon_detail) pi = i;
-        if (opt_choice(TR("Pokémon detail", "Detalhe dos Pokémon"), &pi, ps, 4, 0,
-                       TR("How far away Pokémon keep their full-detail model. The game swaps them to simpler models "
-                          "past 10 m (and again past 20 and 30 m), so a Pokémon changes model as you walk up. Farther: "
-                          "they stay sharp across a field, at a little GPU time where many are around. Changes at once.",
-                          "A que distância os Pokémon mantêm o modelo com todos os detalhes. O jogo troca para modelos "
-                          "mais simples a partir de 10 m (e de novo a 20 e 30 m), então um Pokémon muda de modelo "
-                          "conforme você se aproxima. Mais longe: nítidos por todo o campo, por um pouco de tempo da "
-                          "GPU onde há muitos. Muda na hora.")))
-            g_settings.pokemon_detail = pv[pi];
-    }
-    {   // every model's LOD distances (hle/npc_detail.c: the LOD factor; vulkan/exec.c world_detail_cs: instanced ones)
-        static const int wv[] = {1, 2, 3, 4};
-        const char *ws[] = {TR("Game's", "Do jogo"), "2x", "3x", "4x"};
-        int wi = 0;
-        for (int i = 0; i < 4; i++) if (wv[i] == g_settings.world_detail) wi = i;
-        if (opt_choice(TR("World detail", "Detalhe do mundo"), &wi, ws, 4, 0,
-                       TR("How far away the land, buildings, trees, bushes and rocks keep their detailed models: the "
-                          "land's detailed shape, far hills and cliffs drawn from their real pieces instead of their "
-                          "simplified stand-ins, and small things like rocks and bushes drawn farther. Higher: a "
-                          "sharper landscape into the distance, at CPU and GPU time (3x and 4x cost a lot of fps in "
-                          "towns) and more memory, which the game is given when it starts. A higher level applies "
-                          "from the next start; a lower one at once (trees, bushes and rocks from the next start).",
-                          "A que distância o terreno, prédios, árvores, arbustos e pedras mantêm os modelos detalhados: "
-                          "a forma detalhada do terreno, colinas e penhascos distantes desenhados com as peças reais em "
-                          "vez dos substitutos simplificados, e coisas pequenas como pedras e arbustos desenhadas mais "
-                          "longe. Maior: uma paisagem nítida ao longe, por tempo da CPU e da GPU (3x e 4x custam muitos "
-                          "fps em cidades) e mais memória, que o jogo recebe ao iniciar. Um nível maior vale a partir do "
-                          "próximo início; um menor, na hora (árvores, arbustos e pedras a partir do próximo início).")))
-            g_settings.world_detail = wv[wi];
-    }
+#endif
 #ifndef __APPLE__
+#if SMO_UNSUPPORTED_ROWS  // (not working in Super Mario Odyssey yet: see the define above)
     if (!la) {  // (runtime/nvn/vulkan/exec.c fsr2_copy: applies at once)
         int t = g_settings.taa >= TAA_GAME && g_settings.taa <= TAA_DLAA ? g_settings.taa : TAA_GAME;
         const char *taa[] = {TR("Game's", "Do jogo"), "AMD FSR 2", "NVIDIA DLAA"};
@@ -876,6 +776,7 @@ static void tab_display(bool in_game) {
                                                 : TR("DLAA starts with the next start of the game.",
                                                      "O DLAA começa no próximo início do jogo."));
     }
+#endif
 #endif
 #ifndef __APPLE__
     {   // F1 > Rendering > Compatibility (settings.h GPU_*): GPU features some drivers fail with; from the next start
@@ -1023,7 +924,7 @@ static void tab_quit(float scale, bool in_game) {
     opt_end();
 }
 
-// Pokémon Z-A's Game page: its text language, and how to reach this menu
+// The Game page: the game's text language, and how to reach this menu
 static void tab_game(void) {
     opt_begin("##game", ImGui::GetFontSize() / 34);
     opt_section(TR("Game", "Jogo"));  // (its button icons: the Controls tab, with the rest of the controller)
@@ -1035,9 +936,9 @@ static void tab_game(void) {
         for (int i = 1; i < N_LANGUAGES; i++) names[i] = g_language_names[i];
         opt_choice(TR("Game language", "Idioma do jogo"), &g_settings.language, names, N_LANGUAGES, LANG_AUTO,
                    TR("The game's text language, as its own system setting. Applies when the game restarts: Quit > "
-                      "Start Screen, then Play. (A translation mod, like a PT-BR one, goes in Mods on the start screen.)",
+                      "Start Screen, then Play.",
                       "O idioma dos textos do jogo, como a configuração do próprio sistema. Vale quando o jogo reinicia: "
-                      "Sair > Tela inicial, depois Jogar. (Um mod de tradução, como o PT-BR, vai em Mods na tela inicial.)"));
+                      "Sair > Tela inicial, depois Jogar."));
     }
     opt_section(TR("This menu", "Este menu"));
     opt_button(TR("Shortcuts", "Atalhos"),
@@ -1045,21 +946,6 @@ static void tab_game(void) {
                   "Change tabs: L / R (Q / E). Back: B (Esc).\nFullscreen: F11 or Alt+Enter.",
                   "Abrir / fechar: F1, Esc, o botão Home / Xbox / PlayStation do controle, ou Back + Start.\n"
                   "Trocar de aba: L / R (Q / E). Voltar: B (Esc).\nTela cheia: F11 ou Alt+Enter."));
-    opt_end();
-}
-
-// Scarlet / Violet: session-only cheats (runtime/hle/sv_cheats.c), volatile across restarts.
-static void sv_cheats_draw(float scale) {
-    opt_begin("##sv_cheats", scale);
-    opt_section(TR("Session Cheats", "Cheats da Sessão"));
-    bool on = sv_cheat_trade_evo_get();
-    if (opt_toggle("Trade Evolution -> Level Evolution", &on, false,
-                   TR("Trade evolutions (haunter, scyther, slowpoke, porygon, etc.) trigger on level up. "
-                      "Item-holding rules apply; resets on restart.",
-                      "Evoluções por troca passam a ocorrer por nível ao atingir os requisitos. "
-                      "Reseta ao reiniciar o jogo."))) {
-        sv_cheat_trade_evo_set(on);  // session-only: never saved to larecomp.ini
-    }
     opt_end();
 }
 
@@ -1226,8 +1112,7 @@ static void tabs_body(float scale, bool in_game, void (*prelaunch)(float)) {
     struct Tab { const char *name; int id; bool on; };
     Tab tabs[12];
     int ntabs = 0;
-    // Pokémon Z-A (ZA Recomp's start screen, or the game loaded): Controls, Video, Audio, Game, Quit. Link's Awakening
-    // keeps its own set (randomizer, cheats, warp, save editor...). (ids stay: test hooks)
+    // Controls, Video, Audio, Game, Quit (ids stay: test hooks). (Link's Awakening's own set below: being removed)
     menu_la_tabs = in_game && g_game_is_la;
     if (prelaunch) tabs[ntabs++] = {TR("Files", "Arquivos"), -1, true};
     if (!menu_la_tabs) {
@@ -1236,11 +1121,6 @@ static void tabs_body(float scale, bool in_game, void (*prelaunch)(float)) {
         static const int ids[] = {8, 0, 1, 10, 9};
         for (int i = 0; i < 5; i++)
             if (ids[i] != 9 || in_game) tabs[ntabs++] = {names[i], ids[i], true};
-        if (in_game) {
-            tabs[ntabs] = tabs[ntabs - 1];
-            tabs[ntabs - 1] = {TR("Cheats", "Cheats"), 11, true};
-            ntabs++;
-        }
     } else {
         static const char *names[] = {"Video", "Audio", "Save Editor", "Randomizer", "Warp", "Cheats", "Gameplay",
                                       "Cosmetics", "Controls", "Quit"};
@@ -1364,7 +1244,6 @@ static void tabs_body(float scale, bool in_game, void (*prelaunch)(float)) {
                 case 8: controls_tab_draw(scale); break;
                 case 9: tab_quit(scale, in_game); break;
                 case 10: tab_game(); break;
-                case 11: sv_cheats_draw(scale); break;
                 }
                 static const char *scroll_test = getenv("LARECOMP_MENU_SCROLL");  // test hook: page scroll, 0..1
                 if (scroll_test) ImGui::SetScrollY(ImGui::GetScrollMaxY() * (float)atof(scroll_test));
@@ -1458,7 +1337,7 @@ static void perfmon_draw(const ImVec2 &display, float scale) {
                      ram_c(0.80f, 0.45f, 0.70f, 1.0f), fps_c(0.95f, 0.95f, 0.95f, 1.0f),
                      wait_c(0.93f, 0.76f, 0.33f, 1.0f), pic_c(0.62f, 0.70f, 0.95f, 1.0f);
 
-        ImGui::TextDisabled("%s", TR("PokeV-Recomp v0.0.28, game 4.0.0", "PokeV-Recomp v0.0.28, jogo 4.0.0"));
+        ImGui::TextDisabled("%s", TR("SMO-Recomp v0.0.28, game 4.0.0", "SMO-Recomp v0.0.28, jogo 4.0.0"));
 
         if (ImGui::BeginTable("##perft", 4, ImGuiTableFlags_SizingFixedFit)) {
             float w0 = ImGui::CalcTextSize(TR("Frame", "Quadro")).x + 8.0f * scale;

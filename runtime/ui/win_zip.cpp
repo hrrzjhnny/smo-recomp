@@ -131,7 +131,7 @@ bool updater_validate_zip_entry_path(const std::string &raw_name,
             }
             parts.erase(parts.begin());
             if (parts.empty()) {
-                // Top-level directory entry itself ("PokeV-Recomp/")
+                // Top-level directory entry itself ("SMO-Recomp/")
                 out_is_dir = true;
                 out_rel_path.clear();
                 return true;
@@ -717,7 +717,7 @@ WinZipExtractResult updater_extract_zip_safe(const std::string &zip_path,
         }
 
         if (rel_path.empty()) {
-            // Top-level directory entry itself ("PokeV-Recomp/")
+            // Top-level directory entry itself ("SMO-Recomp/")
             continue;
         }
 

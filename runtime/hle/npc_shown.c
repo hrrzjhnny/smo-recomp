@@ -13,7 +13,7 @@
 // Not the generation range: maxCreateDistance there (50 m) is not what hides them, and above 50 m the game creates no
 // town people at all (75 / 100 / 150 / 300 m: as few as at 2 m). Not the dither fade (model_dither_fade: 75-90 m).
 //
-// Pokémon Violet 4.0.0 only (runtime/game_identity.h: the one build PokeV-Recomp runs); the manager and the GlobalHeap
+// Pokémon Violet 4.0.0 only (runtime/game_identity.h: the one build SMO-Recomp runs); the manager and the GlobalHeap
 // are checked by their vtables before anything is written. LARECOMP_NPC_SHOWN=<n> overrides the setting (0: the game's).
 #include "../rt.h"
 #include "../settings.h"

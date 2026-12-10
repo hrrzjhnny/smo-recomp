@@ -35,7 +35,7 @@
 
 static char g_default_save_dir[128] = "save";
 const char *g_save_dir = g_default_save_dir;
-static char g_game_slot[32] = "violet";
+static char g_game_slot[32] = "smo";  // (log lines; one game)
 
 void fs_set_save_root(const char *dir) {
     if (dir && *dir) snprintf(g_default_save_dir, sizeof g_default_save_dir, "%s", dir);
@@ -44,10 +44,7 @@ void fs_set_save_root(const char *dir) {
 }
 
 void fs_set_game_slot(const char *slot) {
-    if (slot && (!strcmp(slot, "scarlet") || !strcmp(slot, "violet")))
-        snprintf(g_game_slot, sizeof g_game_slot, "%s", slot);
-    else
-        snprintf(g_game_slot, sizeof g_game_slot, "violet");
+    snprintf(g_game_slot, sizeof g_game_slot, "%s", slot && *slot ? slot : "smo");
 }
 
 // ------------------------------------------------------------------ the base RomFS image

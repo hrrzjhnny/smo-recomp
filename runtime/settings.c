@@ -155,6 +155,16 @@ void settings_resolve_defaults(bool integrated) {
     g_default_res_mode = RES_MATCH;  // (Dynamic is not a default until it is reliable: user 2026-10-18)
     if (g_settings.upscaler_auto) g_settings.upscaler = g_default_upscaler;
     if (g_settings.res_auto) g_settings.res_mode = g_default_res_mode;
+    // Super Mario Odyssey: what doesn't work in it yet is held off whatever an older larecomp.ini says (the menu hides
+    // these rows: runtime/ui/menu.mm SMO_UNSUPPORTED_ROWS) - a render scale other than 1 (its scene drawn into a corner
+    // of the frame), larger shadow maps (the same scaling), and the effects that never find its lighting pass
+    g_default_res_mode = 1;
+    g_settings.res_mode = 1;
+    g_settings.shadow_res = g_settings.shadow_sharp = 1;
+    g_settings.gtao = g_settings.ssgi = 0;
+    g_settings.water_ssr = g_settings.water_depth = g_settings.water_caustics = g_settings.water_vivid = false;
+    g_settings.taa = TAA_GAME;
+    g_settings.battle_abxy_position = g_settings.xbox_attack_layout = false;  // (Pokémon battle buttons: ZL is Odyssey's crouch)
     LOG("[settings] %s GPU: upscaler %s (%s), resolution %s (%s), anti-aliasing %s\n", integrated ? "integrated" : "discrete / other",
         g_settings.upscaler == UPSCALE_BILINEAR ? "bilinear" : g_settings.upscaler == UPSCALE_XESS ? "xess" : g_settings.upscaler == UPSCALE_FSR1 ? "fsr1" : "metalfx",
         g_settings.upscaler_auto ? "default" : "chosen", res_name(g_settings.res_mode), g_settings.res_auto ? "default" : "chosen",
@@ -273,15 +283,8 @@ void settings_load(void) {
         // (the start screen's keys: an empty value is valid - no mods off, no order)
         if (!strcmp(key, "mods_order")) { strlcpy(g_settings.mods_order, val, sizeof g_settings.mods_order); continue; }
         if (!strcmp(key, "mods_off")) { strlcpy(g_settings.mods_off, val, sizeof g_settings.mods_off); continue; }
-        if (!strcmp(key, "mods_violet_off")) { strlcpy(g_settings.mods_violet_off, val, sizeof g_settings.mods_violet_off); continue; }
-        if (!strcmp(key, "mods_scarlet_off")) { strlcpy(g_settings.mods_scarlet_off, val, sizeof g_settings.mods_scarlet_off); continue; }
         if (!strcmp(key, "launcher_language")) {
             g_settings.ui_lang = !strcmp(val, "pt") ? UI_LANG_PT : !strcmp(val, "en") ? UI_LANG_EN : UI_LANG_AUTO;
-            continue;
-        }
-        if (!strcmp(key, "active_game")) {
-            g_settings.active_game = !strcmp(val, "violet") ? ACTIVE_GAME_VIOLET
-                                   : !strcmp(val, "scarlet") ? ACTIVE_GAME_SCARLET : ACTIVE_GAME_AUTO;
             continue;
         }
         if (fields != 2) continue;
@@ -426,7 +429,7 @@ void settings_load(void) {
 void settings_save(void) {
     FILE *f = fopen(SETTINGS_FILE, "w");
     if (!f) { LOG("[settings] cannot write %s\n", SETTINGS_FILE); return; }
-    fprintf(f, "# PokeV-Recomp settings (edited from the in-game menu: F1, Esc, or Minus+Plus on a controller)\n");
+    fprintf(f, "# SMO-Recomp settings (edited from the in-game menu: F1, Esc, or Minus+Plus on a controller)\n");
     fprintf(f, "aspect = %s\n", g_settings.aspect == ASPECT_ORIGINAL ? "original" : "unlocked");
     fprintf(f, "fullscreen = %d\n", g_settings.fullscreen);
     fprintf(f, "volume = %.2f\n", g_settings.volume);
@@ -529,10 +532,7 @@ void settings_save(void) {
     if (g_settings.rando_options[0]) fprintf(f, "rando_options = %s\n", g_settings.rando_options);
     static const char *const ui_lang[] = {"auto", "en", "pt"};
     fprintf(f, "launcher_language = %s\n", ui_lang[g_settings.ui_lang <= UI_LANG_PT ? g_settings.ui_lang : 0]);
-    static const char *const active_game[] = {"auto", "violet", "scarlet"};
-    fprintf(f, "active_game = %s\n", active_game[g_settings.active_game <= ACTIVE_GAME_SCARLET ? g_settings.active_game : 0]);
-    fprintf(f, "mods_order = %s\nmods_off = %s\nmods_violet_off = %s\nmods_scarlet_off = %s\n",
-            g_settings.mods_order, g_settings.mods_off, g_settings.mods_violet_off, g_settings.mods_scarlet_off);
+    fprintf(f, "mods_order = %s\nmods_off = %s\n", g_settings.mods_order, g_settings.mods_off);
     fclose(f);
 }
 

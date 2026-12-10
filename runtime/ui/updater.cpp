@@ -36,13 +36,13 @@ extern "C" {
 namespace fs = std::filesystem;
 
 static const char *GITHUB_LATEST_URL =
-    "https://api.github.com/repos/didslima/PokeV-Recomp/releases/latest";
+    "https://api.github.com/repos/hrrzjhnny/smo-recomp/releases/latest";
 static const char *GITHUB_RELEASES_URL =
-    "https://api.github.com/repos/didslima/PokeV-Recomp/releases?per_page=10";
+    "https://api.github.com/repos/hrrzjhnny/smo-recomp/releases?per_page=10";
 static const char *GITHUB_RELEASES_WEB =
-    "https://github.com/didslima/PokeV-Recomp/releases";
-static const char *LINUX_ASSET_NAME = "PokeV-Recomp-linux-x86_64.AppImage";
-static const char *WINDOWS_ASSET_NAME = "PokeV-Recomp-windows-x64.zip";
+    "https://github.com/hrrzjhnny/smo-recomp/releases";
+static const char *LINUX_ASSET_NAME = "SMO-Recomp-linux-x86_64.AppImage";
+static const char *WINDOWS_ASSET_NAME = "SMO-Recomp-windows-x64.zip";
 static const char *SHA256SUMS_NAME = "SHA256SUMS";
 
 static pthread_mutex_t g_upd_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -512,8 +512,8 @@ bool updater_validate_windows_extracted_dir(const std::string &dir, std::string 
     }
 
     static const char *const k_required[] = {
-        "PokeV-Recomp.exe",
-        "PokeV-Recomp-updater.exe",
+        "SMO-Recomp.exe",
+        "SMO-Recomp-updater.exe",
         "za-default.ini",
         "recomplauncher.json",
         "gamelib-src/gamelib_entry.c",
@@ -604,7 +604,7 @@ UpdaterInstallKind updater_detect_install_kind(std::string &out_target_path, std
         std::wstring wexe(32768, L'\0');
         DWORD n = GetModuleFileNameW(nullptr, wexe.data(), (DWORD)wexe.size());
         if (n == 0 || n >= wexe.size()) {
-            out_reason = "Unable to locate PokeV-Recomp.exe path.";
+            out_reason = "Unable to locate SMO-Recomp.exe path.";
             return UPD_INSTALL_UNSUPPORTED;
         }
         wexe.resize(n);
@@ -621,14 +621,14 @@ UpdaterInstallKind updater_detect_install_kind(std::string &out_target_path, std
     }
 
     // Verify official Windows ZIP layout markers before allowing any automated replacement
-    if (fs::exists(dir_p / ".PokeV-Recomp.update-in-progress", ec) ||
-        fs::exists(dir_p / ".PokeV-Recomp.update.bak", ec)) {
-        out_reason = "Previous update recovery is incomplete; close all instances and restart, or restore .PokeV-Recomp.update.bak.";
+    if (fs::exists(dir_p / ".SMO-Recomp.update-in-progress", ec) ||
+        fs::exists(dir_p / ".SMO-Recomp.update.bak", ec)) {
+        out_reason = "Previous update recovery is incomplete; close all instances and restart, or restore .SMO-Recomp.update.bak.";
         return UPD_INSTALL_UNSUPPORTED;
     }
     static const char *const k_markers[] = {
-        "PokeV-Recomp.exe",
-        "PokeV-Recomp-updater.exe",
+        "SMO-Recomp.exe",
+        "SMO-Recomp-updater.exe",
         "za-default.ini",
         "recomplauncher.json",
         "gamelib-src/gamelib_entry.c",
@@ -643,12 +643,12 @@ UpdaterInstallKind updater_detect_install_kind(std::string &out_target_path, std
     out_target_path = dir_p.u8string();
 
     // Probe NTFS write permission without elevating privileges
-    fs::path probe = dir_p / (".PokeV-Recomp.wtest." + std::to_string((unsigned long)_getpid()));
+    fs::path probe = dir_p / (".SMO-Recomp.wtest." + std::to_string((unsigned long)_getpid()));
     std::wstring wprobe = probe.wstring();
     HANDLE hw = CreateFileW(wprobe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                             FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
     if (hw == INVALID_HANDLE_VALUE) {
-        out_reason = "PokeV-Recomp folder is not writable (e.g. Program Files). Move it to a user folder or update manually from GitHub.";
+        out_reason = "SMO-Recomp folder is not writable (e.g. Program Files). Move it to a user folder or update manually from GitHub.";
         return UPD_INSTALL_WINDOWS_ZIP_RO;
     }
     CloseHandle(hw);
@@ -754,7 +754,7 @@ static void cleanup_on_boot_locked(const std::string &data_root, const std::stri
         } else if (access(bak.c_str(), F_OK) == 0) {
             unlink(bak.c_str());
         }
-        std::string lock = (dir / ".PokeV-Recomp.update.lock").string();
+        std::string lock = (dir / ".SMO-Recomp.update.lock").string();
         if (FILE *lf = fopen(lock.c_str(), "rb")) {
             long pid = 0;
             bool stale = (fscanf(lf, "%ld", &pid) == 1 && pid > 0 &&
@@ -765,9 +765,9 @@ static void cleanup_on_boot_locked(const std::string &data_root, const std::stri
         std::error_code ec;
         for (const auto &ent : fs::directory_iterator(dir, ec)) {
             std::string name = ent.path().filename().string();
-            if (name.rfind(".PokeV-Recomp.", 0) == 0 &&
+            if (name.rfind(".SMO-Recomp.", 0) == 0 &&
                 (name.size() > 5 && (name.compare(name.size() - 5, 5, ".part") == 0 ||
-                                     name == ".PokeV-Recomp.staged"))) {
+                                     name == ".SMO-Recomp.staged"))) {
                 fs::remove(ent.path(), ec);
             }
         }
@@ -776,15 +776,15 @@ static void cleanup_on_boot_locked(const std::string &data_root, const std::stri
     if (!target_path.empty()) {
         std::error_code ec;
         fs::path dir = fs::u8path(target_path);
-        fs::path bak_dir = dir / ".PokeV-Recomp.update.bak";
-        fs::path prog_marker = dir / ".PokeV-Recomp.update-in-progress";
-        fs::path err_marker = dir / ".PokeV-Recomp.update-error.txt";
-        fs::path notice_marker = dir / ".PokeV-Recomp.update-notice.txt";
-        fs::path exe_p = dir / "PokeV-Recomp.exe";
+        fs::path bak_dir = dir / ".SMO-Recomp.update.bak";
+        fs::path prog_marker = dir / ".SMO-Recomp.update-in-progress";
+        fs::path err_marker = dir / ".SMO-Recomp.update-error.txt";
+        fs::path notice_marker = dir / ".SMO-Recomp.update-notice.txt";
+        fs::path exe_p = dir / "SMO-Recomp.exe";
 
         auto critical_files_ok = [&]() -> bool {
             static const char *const k_crit[] = {
-                "PokeV-Recomp.exe", "za-default.ini", "recomplauncher.json",
+                "SMO-Recomp.exe", "za-default.ini", "recomplauncher.json",
                 "gamelib-src/gamelib_entry.c", "zaimport/zaimport.exe",
                 "zig/zig.exe", "lasgen/lasgen.exe",
             };
@@ -806,7 +806,7 @@ static void cleanup_on_boot_locked(const std::string &data_root, const std::stri
         }
 
         // Interrupted update detection: NEVER restore EXE/DLLs in-process (they may be locked/loaded).
-        // Flag recovery_pending so launcher delegates restoration to PokeV-Recomp-updater.exe --recover.
+        // Flag recovery_pending so launcher delegates restoration to SMO-Recomp-updater.exe --recover.
         if (bak_has_files && (fs::exists(prog_marker, ec) || !fs::exists(exe_p, ec) || !critical_files_ok())) {
             g_snap.recovery_pending = true;
             g_snap.recovery_blocked = true;
@@ -821,7 +821,7 @@ static void cleanup_on_boot_locked(const std::string &data_root, const std::stri
                 g_snap.install_state = UPD_INST_FAILED;
                 g_snap.install_error =
                     "Previous update was interrupted and backup is missing or empty. "
-                    "Please reinstall PokeV-Recomp (saves and settings are preserved).";
+                    "Please reinstall SMO-Recomp (saves and settings are preserved).";
             } else {
                 fs::remove(prog_marker, ec);
                 if (fs::is_directory(bak_dir, ec)) fs::remove_all(bak_dir, ec);
@@ -849,7 +849,7 @@ static void cleanup_on_boot_locked(const std::string &data_root, const std::stri
             fs::remove(err_marker, ec);
         }
 
-        fs::path lock = dir / ".PokeV-Recomp.update.lock";
+        fs::path lock = dir / ".SMO-Recomp.update.lock";
         if (FILE *lf = fopen(lock.u8string().c_str(), "rb")) {
             unsigned long pid = 0;
             bool stale = false;
@@ -876,7 +876,7 @@ static void cleanup_on_boot_locked(const std::string &data_root, const std::stri
         if (!g_snap.recovery_pending && !g_snap.recovery_blocked) {
             fs::remove_all(dir / ".update-staging", ec);
         }
-        fs::remove(dir / ".PokeV-Recomp.updater.tmp.exe", ec);
+        fs::remove(dir / ".SMO-Recomp.updater.tmp.exe", ec);
     }
 #endif
     if (!data_root.empty()) {
@@ -1119,7 +1119,7 @@ static void *check_thread(void *) {
             fs::create_directories(fs::u8path(cache_dir), ec);
             std::string body_path = cache_dir + "/release_latest.json";
             std::string status_path = cache_dir + "/release_latest.status";
-            std::string ua = "PokeV-Recomp/" + (cur_ver.empty() ? std::string("unknown") : cur_ver);
+            std::string ua = "SMO-Recomp/" + (cur_ver.empty() ? std::string("unknown") : cur_ver);
 
             bool cancelled = false;
             const char *api_url = include_prerelease ? GITHUB_RELEASES_URL : GITHUB_LATEST_URL;
@@ -1277,14 +1277,14 @@ static void *install_thread(void *) {
 
     std::error_code ec;
     fs::path dir = fs::u8path(target);
-    fs::path lock_p = dir / ".PokeV-Recomp.update.lock";
+    fs::path lock_p = dir / ".SMO-Recomp.update.lock";
     fs::path staging_root = dir / ".update-staging";
     fs::path extracted_dir = staging_root / "extracted";
     fs::path zip_part = staging_root / "update.zip.part";
     fs::path sums_part = staging_root / "SHA256SUMS.part";
     fs::path status_path = staging_root / "curl.status";
     fs::path manifest_p = staging_root / "manifest.txt";
-    fs::path backup_dir = dir / ".PokeV-Recomp.update.bak";
+    fs::path backup_dir = dir / ".SMO-Recomp.update.bak";
 
     // Prevent simultaneous updaters on the same installation directory
     auto try_acquire_lock = [&]() -> HANDLE {
@@ -1351,7 +1351,7 @@ static void *install_thread(void *) {
     uint64_t needed = expected_size > 0 ? (expected_size * 3ULL + (64ULL << 20)) : (512ULL << 20);
     if (avail_bytes < needed) {
         cleanup_temp(true);
-        set_install_failed("Not enough free disk space in the PokeV-Recomp folder.");
+        set_install_failed("Not enough free disk space in the SMO-Recomp folder.");
         g_inst_running = false;
         return NULL;
     }
@@ -1372,7 +1372,7 @@ static void *install_thread(void *) {
         g_inst_running = false;
         return NULL;
     }
-    std::string ua = "PokeV-Recomp/" + (cur_ver.empty() ? std::string("unknown") : cur_ver);
+    std::string ua = "SMO-Recomp/" + (cur_ver.empty() ? std::string("unknown") : cur_ver);
 
     // 1. Download SHA256SUMS
     int http_code = 0;
@@ -1451,7 +1451,7 @@ static void *install_thread(void *) {
 
     // 4. Safe ZIP extraction & structure validation (never modifies install_dir)
     WinZipExtractResult zres = updater_extract_zip_safe(
-        zip_part.u8string(), extracted_dir.u8string(), "PokeV-Recomp/");
+        zip_part.u8string(), extracted_dir.u8string(), "SMO-Recomp/");
     fs::remove(zip_part, ec);
     if (!zres.ok) {
         cleanup_temp(true);
@@ -1529,11 +1529,11 @@ static void *install_thread(void *) {
     }
 
     fs::path dir = fs::path(target).parent_path();
-    std::string lock_path = (dir / ".PokeV-Recomp.update.lock").string();
-    std::string part_path = (dir / (".PokeV-Recomp." + tag + ".part")).string();
-    std::string sums_path = (dir / ".PokeV-Recomp.SHA256SUMS.part").string();
-    std::string status_path = (dir / ".PokeV-Recomp.curl.status").string();
-    std::string staged_path = (dir / ".PokeV-Recomp.staged").string();
+    std::string lock_path = (dir / ".SMO-Recomp.update.lock").string();
+    std::string part_path = (dir / (".SMO-Recomp." + tag + ".part")).string();
+    std::string sums_path = (dir / ".SMO-Recomp.SHA256SUMS.part").string();
+    std::string status_path = (dir / ".SMO-Recomp.curl.status").string();
+    std::string staged_path = (dir / ".SMO-Recomp.staged").string();
     std::string backup_path = target + ".bak";
 
     // Prevent simultaneous updaters on the same AppImage
@@ -1597,7 +1597,7 @@ static void *install_thread(void *) {
         g_inst_running = false;
         return NULL;
     }
-    std::string ua = "PokeV-Recomp/" + (cur_ver.empty() ? std::string("unknown") : cur_ver);
+    std::string ua = "SMO-Recomp/" + (cur_ver.empty() ? std::string("unknown") : cur_ver);
 
     // 1. Download SHA256SUMS
     int http_code = 0;
@@ -1771,7 +1771,7 @@ static bool spawn_win_updater_helper(const fs::path &dir, const fs::path &src_he
                                      bool recover_mode, const std::vector<std::wstring> &tail_args,
                                      std::string &out_err) {
     std::error_code ec;
-    fs::path tmp_helper = dir / ".PokeV-Recomp.updater.tmp.exe";
+    fs::path tmp_helper = dir / ".SMO-Recomp.updater.tmp.exe";
     if (!fs::copy_file(src_helper, tmp_helper, fs::copy_options::overwrite_existing, ec)) {
         out_err = "Failed to stage Windows update helper executable.";
         return false;
@@ -1858,13 +1858,13 @@ bool updater_launch_windows_recovery_and_exit_ready() {
 
     std::error_code ec;
     fs::path dir = fs::u8path(rec_dir);
-    fs::path bak_dir = dir / ".PokeV-Recomp.update.bak";
-    fs::path lock_p = dir / ".PokeV-Recomp.update.lock";
+    fs::path bak_dir = dir / ".SMO-Recomp.update.bak";
+    fs::path lock_p = dir / ".SMO-Recomp.update.lock";
 
     // Prefer trusted helper in install_dir, falling back to the backed-up helper in .update.bak
-    fs::path src_helper = dir / "PokeV-Recomp-updater.exe";
+    fs::path src_helper = dir / "SMO-Recomp-updater.exe";
     if (!fs::is_regular_file(src_helper, ec) || fs::file_size(src_helper, ec) == 0) {
-        fs::path bak_helper = bak_dir / "PokeV-Recomp-updater.exe";
+        fs::path bak_helper = bak_dir / "SMO-Recomp-updater.exe";
         if (fs::is_regular_file(bak_helper, ec) && fs::file_size(bak_helper, ec) > 0) {
             src_helper = bak_helper;
         } else {
@@ -1873,8 +1873,8 @@ bool updater_launch_windows_recovery_and_exit_ready() {
             g_snap.recovery_blocked = true;
             g_snap.install_state = UPD_INST_FAILED;
             g_snap.install_error =
-                "Recovery helper PokeV-Recomp-updater.exe is missing. "
-                "Restore files manually from .PokeV-Recomp.update.bak or reinstall.";
+                "Recovery helper SMO-Recomp-updater.exe is missing. "
+                "Restore files manually from .SMO-Recomp.update.bak or reinstall.";
             pthread_mutex_unlock(&g_upd_lock);
             return false;
         }
@@ -1894,7 +1894,7 @@ bool updater_launch_windows_recovery_and_exit_ready() {
         g_snap.recovery_blocked = true;
         g_snap.install_state = UPD_INST_FAILED;
         g_snap.install_error =
-            err + " Restore files manually from .PokeV-Recomp.update.bak or reinstall.";
+            err + " Restore files manually from .SMO-Recomp.update.bak or reinstall.";
         pthread_mutex_unlock(&g_upd_lock);
         return false;
     }
@@ -1924,7 +1924,7 @@ bool updater_launch_external_apply_and_exit_ready() {
     if (st != UPD_INST_STAGED || target.empty() || staged.empty() || manifest.empty()) return false;
 
     fs::path dir = fs::u8path(target);
-    fs::path src_helper = dir / "PokeV-Recomp-updater.exe";
+    fs::path src_helper = dir / "SMO-Recomp-updater.exe";
     auto to_w = [](const std::string &u8) -> std::wstring {
         if (u8.empty()) return L"";
         return fs::u8path(u8).wstring();
@@ -1991,7 +1991,7 @@ bool updater_launch_external_apply_and_exit_ready() {
 
     std::string pid_str = std::to_string((long)getpid());
     const char *av[] = {
-        "/bin/sh", "-c", k_helper, "pokev-updater",
+        "/bin/sh", "-c", k_helper, "smo-updater",
         pid_str.c_str(), target.c_str(), staged.c_str(), backup.c_str(),
         lock.c_str(), note_path.c_str(), tag.c_str(), NULL
     };

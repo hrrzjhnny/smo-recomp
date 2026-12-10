@@ -117,7 +117,7 @@ void replace(const fs::path &from, const fs::path &to) {
         Sleep(500u << (attempt < 3 ? attempt : 3));
     }
     char msg[200];
-    snprintf(msg, sizeof msg, "Cannot replace a build file (%s, Windows error %lu: is another PokeV-Recomp window "
+    snprintf(msg, sizeof msg, "Cannot replace a build file (%s, Windows error %lu: is another SMO-Recomp window "
              "still open?).", to.filename().u8string().c_str(), err);
     throw std::runtime_error(msg);
 #else

@@ -1,4 +1,4 @@
-// PokeV-Recomp entry: load modules, set up the kernel, run nn::init::Start on the main thread.
+// SMO-Recomp entry: load modules, set up the kernel, run nn::init::Start on the main thread.
 #include <SDL3/SDL.h>
 #include <limits.h>
 #include <stdbool.h>
@@ -65,7 +65,7 @@ static void log_system(void) {
              __builtin_cpu_supports("avx2") ? "yes" : "no", __builtin_cpu_supports("fma") ? "yes" : "no",
              __builtin_cpu_supports("bmi2") ? "yes" : "no", gamelib_old_cpu() ? "v2" : "v3");
 #endif
-    LOG("[system] PokeV-Recomp %s | %s | CPU: %s (%d threads%s) | RAM %d GB\n", rt_version(), os, cpu,
+    LOG("[system] SMO-Recomp %s | %s | CPU: %s (%d threads%s) | RAM %d GB\n", rt_version(), os, cpu,
         SDL_GetNumLogicalCPUCores(), feat, (SDL_GetSystemRAM() + 512) / 1024);
 #ifdef _WIN32
     plat_run_begin();
@@ -285,7 +285,7 @@ static void log_startup_info(void) {
     char ram[32] = "RAM unknown";
     if (si.ram && tenths % 10) snprintf(ram, sizeof ram, "%llu.%llu GB RAM", tenths / 10, tenths % 10);
     else if (si.ram) snprintf(ram, sizeof ram, "%llu GB RAM", tenths / 10);
-    fprintf(stderr, "[info] PokeV-Recomp %s, %s, %s%s, %s%s%s\n", larecomp_version(), si.os[0] ? si.os : "unknown OS",
+    fprintf(stderr, "[info] SMO-Recomp %s, %s, %s%s, %s%s%s\n", larecomp_version(), si.os[0] ? si.os : "unknown OS",
             si.cpu[0] ? si.cpu : "unknown CPU", cores, ram, si.package ? ", " : "", si.package ? si.package : "");
 }
 
@@ -401,7 +401,7 @@ int main(int argc, char **argv) {
             }
         } else {
             settings_load();
-            const char *slot = game_identity_active_slot(g_settings.active_game, cli_game_slot);
+            const char *slot = game_identity_active_slot(0, cli_game_slot);
             game_identity_resolve_dir(slot, resolved_root, sizeof resolved_root);
             root = resolved_root;
         }
@@ -412,8 +412,7 @@ int main(int argc, char **argv) {
                                     const char *keys_path, const char *title_keys_path);
         return launcher_prepare(root, prep_game, prep_upd, prep_dlcs, prep_dlc_count, prep_keys, prep_tkeys);
     }
-    {   // Pokémon Violet 4.0.0 (runtime/game_identity.h; until v0.0.24 this list was Z-A's and Arceus's builds, copied
-        // over, and Violet's own wasn't in it): the start screen sets its files up from the player's packages
+    {   // Super Mario Odyssey 1.3.0 (runtime/game_identity.h): the start screen sets its files up from the player's packages
         // (zaimport). Started without a log redirect (a double click): the log goes to logs/play.log (the previous one:
         // logs/play-anterior.log).
         char mp[1100];

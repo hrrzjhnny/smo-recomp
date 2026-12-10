@@ -215,7 +215,7 @@ bool gamelib_load(const char *game_dir, char *why, size_t why_size) {
                 continue;
             }
             if (!given && !lib_usable(c[i])) {
-                snprintf(g_error, sizeof g_error, "%s was damaged on disk: open PokeV-Recomp again and the start "
+                snprintf(g_error, sizeof g_error, "%s was damaged on disk: open SMO-Recomp again and the start "
                          "screen builds it again", c[i]);
                 continue;
             }

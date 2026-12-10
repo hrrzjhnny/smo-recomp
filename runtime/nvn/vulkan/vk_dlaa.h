@@ -1,5 +1,5 @@
 // NVIDIA DLAA (DLSS at the scene's own size) for exec.c's temporal anti-aliasing (dlaa.c). Windows with an NVIDIA RTX
-// GPU, and nvngx_dlss.dll next to PokeV-Recomp.exe; anywhere else it is simply unavailable.
+// GPU, and nvngx_dlss.dll next to SMO-Recomp.exe; anywhere else it is simply unavailable.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
