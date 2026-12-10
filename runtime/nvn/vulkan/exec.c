@@ -26,8 +26,7 @@
 #include "vk_xess.h"
 #include "../renderer.h"
 #include "../pace.h"
-#include "../recolour.h"
-#include "../screen_filter.h"
+#define RECOLOUR_TINT_FLOATS 16  // (the shaders' per-draw tint uniform, Link's Awakening's recolours: kept zero)
 #include "../shader_prep.h"
 #include "../rqueue.h"
 #include "../../settings.h"
@@ -5234,10 +5233,10 @@ static void gmem_chunk_decide(void) {
     // Pokémon Z-A has no heap: its window (gwin: physical memory) is imported as one buffer, as before the chunks -
     // they are laid over HEAP_BASE / HEAP_MAX (data root's extracted/: asked here, the boot may come after this)
     extern bool game_files_are_la(const char *game_dir);
-    if (!g_game_is_la || !game_files_are_la("extracted")) {
+    if (!game_files_are_la("extracted")) {
         gc_lazy = maxwell_gmem_lazy = maxwell_gmem_fs_miss = false;
         gc_shift = 0, gc_n = 0, gc_shift_decided = 0;
-        LOG("[vk] guest memory: one import of the game's window (not Link's Awakening: no heap chunks)\n");
+        LOG("[vk] guest memory: one import of the game's window (no heap chunks)\n");
         return;
     }
     const char *e = getenv("LARECOMP_VK_GMEM_CHUNK_MB");
@@ -8395,25 +8394,6 @@ static void draw_(CmdRec *r, bool indexed) {
         }
     }
     g_mirror_w = 0;
-    {   // mirror mode (runtime/hle/mirror.c; as renderer.m): the scene's composite into the window image is mirrored
-        extern bool mirror_draw(bool composite);
-        extern bool mirror_scene_size(uint32_t sw, uint32_t sh, uint32_t w, uint32_t h);
-        bool composite = false;
-        if (st.rt.ncolor && st.rt.color[0] && renderer_texture_presented(st.rt.color[0]) && !(st.color_state[0] & 1) &&
-            r->x[2] <= 6 && st.viewport[0][0] == 0 && st.viewport[0][1] == 0 &&
-            st.viewport[0][2] >= st.rt.color[0]->width && st.viewport[0][3] >= st.rt.color[0]->height && pr->fi->ntex) {
-            NvnTexture *t0 = shader_texture_object(1, &pr->fi->tex[0]);
-            composite = t0 && mirror_scene_size(t0->width, t0->height, st.rt.color[0]->width, st.rt.color[0]->height);
-            extern void scene_size_log(bool composite, uint32_t sw, uint32_t sh, uint32_t w, uint32_t h);
-            if (t0) scene_size_log(composite, t0->width, t0->height, st.rt.color[0]->width, st.rt.color[0]->height);
-        }
-        if (mirror_draw(composite)) {
-            vkey.flip_x = fkey.flip_x = true;
-            pr = get_program(st.program, &vkey, &fkey);
-            if (!pr || atomic_load(&pr->state) != 1) { SKIP(!pr ? SK_NO_STAGES : atomic_load(&pr->state) == 2 ? SK_PROG_FAILED : SK_PROG_BUILDING); return; }
-            g_mirror_w = (float)st.rt.color[0]->width;
-        }
-    }
     snap_apply(0, snap_draw_mask(pr->vi));  // (overlap) the storage slots the shaders read: a copy where the CPU rewrites the range
     snap_apply(1, snap_draw_mask(pr->fi));
     {   // fragment-shader hash: interior backdrop detection (widescreen), skip lists, item twinkle (renderer.m)
@@ -8458,8 +8438,6 @@ static void draw_(CmdRec *r, bool indexed) {
             }
             for (int i = 0; i < nsvs; i++) if (st.program->stages[0].code_addr == svs[i]) { SKIP(SK_DEBUG_SKIP); return; }
         }
-        extern bool pot_level_active(void);
-        if (last_hash == 0xa2177dbb72197bd9ull && pot_level_active()) { SKIP(SK_HIDDEN); return; }
         // Super Mario Odyssey's depth pre-pass (this depth-only fragment shader; static scenery's vertex shader
         // 726935a000 the culprit): its depth lands in front of the scenery the G-buffer then draws with an EQUAL test,
         // which fails there - big black wedges (Bonneton, Top-hat Tower, the Cascade Kingdom; playtest 3). Not yet
@@ -8477,10 +8455,6 @@ static void draw_(CmdRec *r, bool indexed) {
         g_cur_fs_hash = last_hash;
 #undef last_fs
 #undef last_hash
-        extern void widescreen_backdrop_seen(uint64_t hash);
-        extern void widescreen_scene_ubo(const float *u, uint64_t size);  // (the camera's view-projection)
-        if (g_cur_fs_hash) widescreen_backdrop_seen(g_cur_fs_hash);  // (no lock: rare writes of one frame number / camera)
-        if (st.ubuf[0][5].addr) widescreen_scene_ubo((const float *)(uintptr_t)st.ubuf[0][5].addr, st.ubuf[0][5].size);
     }
     if (st.rt.ncolor >= 4 && st.rt.color[0]) {  // (log) the game's dynamic resolution: its G-buffer's size when it changes
         static uint32_t drs_w, drs_h;
@@ -8682,68 +8656,7 @@ static void draw_(CmdRec *r, bool indexed) {
     float *vp = st.viewport[0];
     float zn = st.depth_range[0][0], zf = st.depth_range[0][1];
     vp_sx = pass_sx; vp_sy = pass_sy; vp_ox = 0; vp_oy = 0;
-    // The hooks below look for known textures (texpatch ids, TexBackend.tp > 0) among the fragment textures: one pass
-    // finds the texture objects and whether any is known; the loops only run when one is (most draws have none).
-    // LARECOMP_VK_NO_HOOK_PASS=1: every loop looks its textures up, as before.
-    static int hook_pass = -1;
-    if (hook_pass < 0) hook_pass = getenv("LARECOMP_VK_NO_HOOK_PASS") == NULL;
-    NvnTexture *ftex[64];
-    bool fknown = true;
-    if (hook_pass) {
-        fknown = false;
-        for (int i = 0; i < pr->fi->ntex; i++) {
-            ftex[i] = shader_texture_object(1, &pr->fi->tex[i]);
-            const TexBackend *b = ftex[i] ? (const TexBackend *)ftex[i]->backend : NULL;
-            if (b && b->tp > 0) fknown = true;
-        }
-        prof_hook_draws++;
-        if (fknown) prof_hook_known++;
-    }
-#define FTEX(i) (hook_pass ? ftex[i] : shader_texture_object(1, &pr->fi->tex[i]))
-    {   // the Items page's cursor brackets while the cursor is on the companion card (runtime/hle/pets.c)
-        extern bool pets_hide_item_cursor(void);
-        extern bool texpatch_is_item_cursor(int id);
-        if (pets_hide_item_cursor() && fknown)
-            for (int i = 0; i < pr->fi->ntex; i++) {
-                NvnTexture *t = FTEX(i);
-                const TexBackend *b = t ? (const TexBackend *)t->backend : NULL;
-                if (b && b->tp > 0 && texpatch_is_item_cursor(b->tp - 1)) { SKIP(SK_HIDDEN); return; }
-            }
-    }
-    float tint[RECOLOUR_TINT_FLOATS] = {0};
-    int recol[2] = {0, 0};  // Cosmetics recolour textures' classes (runtime/nvn/recolour.c)
-    if (pr->fi->uses_tint) {
-        for (int i = 0; i < pr->fi->ntex && fknown; i++) {
-            NvnTexture *t = FTEX(i);
-            const TexBackend *b = t ? (const TexBackend *)t->backend : NULL;
-            if (b && b->tp > 0) recolour_add(recol, recolour_class_of(b->tp - 1));
-        }
-        recolour_tint_draw(recol, tint);  // (the highlights below win)
-        extern bool pot_tint(const float *m, float tint[8], uint64_t mesh);
-        extern bool pot_glow_active(void);
-        // (uniform buffer 2 = the model matrix, hardware cbuf 5 - only when the vertex shader reads it: a binding left
-        // from an earlier draw is another object's matrix)
-        if (((pr->vi->cbuf_mask >> 5) & 1) && st.ubuf[0][2].addr && st.ubuf[0][2].size >= 48 && pot_glow_active())
-            pot_tint((const float *)(uintptr_t)st.ubuf[0][2].addr, tint, st.vbuf[0].addr);
-        // the gold Escape Bottle (runtime/hle/escape.c): draws sampling the bottle's item icon / model map
-        // and the HUD hearts (heart colour, Cosmetics tab)
-        extern int texpatch_bottle_kind(int id);
-        extern int texpatch_heart_kind(int id);
-        extern void texpatch_heart_tint(int kind, float tint[8]);
-        int bottle = 0, heart = 0;
-        for (int i = 0; i < pr->fi->ntex && fknown; i++) {
-            NvnTexture *t = FTEX(i);
-            const TexBackend *b = t ? (const TexBackend *)t->backend : NULL;
-            if (b && b->tp > 0 && !bottle) bottle = texpatch_bottle_kind(b->tp - 1);
-            if (b && b->tp > 0 && !heart) heart = texpatch_heart_kind(b->tp - 1);
-        }
-        if (heart) texpatch_heart_tint(heart, tint);
-        if (bottle) {
-            extern void escape_bottle_tint(int kind, const float *ui, uint32_t ui_size, float tint[8]);
-            int u = bottle == 3 || bottle == 6 ? 3 : 0;  // (fairy / Piece of Power models: their bone matrices - souls.c, triforce.c)
-            escape_bottle_tint(bottle, (const float *)(uintptr_t)st.ubuf[0][u].addr, (uint32_t)st.ubuf[0][u].size, tint);
-        }
-    }
+    float tint[RECOLOUR_TINT_FLOATS] = {0};  // (the fragment shaders' tint uniform: nothing in Odyssey tints a draw)
     // fragment textures are bound before deciding the viewport (tex_sc / tex_wh), rscale depends on the decision:
     // build the vertex set now and the fragment set after the decision (stage_set fills tex_sc for stage 1).
     if (prof) prof_dyn += SDL_GetTicksNS() - prof_td_;
@@ -8759,23 +8672,7 @@ static void draw_(CmdRec *r, bool indexed) {
         texture_info(1, pr->fi, i, &fii[i], sc, wh, fr);
         tex_sc[1][i][0] = sc[0]; tex_sc[1][i][1] = sc[1]; tex_wh[1][i][0] = wh[0]; tex_wh[1][i][1] = wh[1];
         tex_fr[1][i][0] = fr[0]; tex_fr[1][i][1] = fr[1];
-        // the Hint Sheet (runtime/hle/hint_sheet.c): the dungeon map's icon in place of the first bottle's
-        // (tp read after texture_info: its upload check may have identified the texture just now)
-        NvnTexture *t = FTEX(i);
-        const TexBackend *b = t ? (const TexBackend *)t->backend : NULL;
-        extern int texpatch_bottle_kind(int id);
-        if (b && b->tp > 0 && texpatch_bottle_kind(b->tp - 1) == 1) {
-            extern bool hint_sheet_icon_draw(const float *ui, uint32_t ui_size);
-            extern NvnTexture *texpatch_hint_icon(void);
-            NvnTexture *ht;
-            if (hint_sheet_icon_draw((const float *)(uintptr_t)st.ubuf[0][0].addr, (uint32_t)st.ubuf[0][0].size) &&
-                (ht = texpatch_hint_icon())) {
-                static NvnTextureView none;
-                fii[i].imageView = vk_view(ht, &none, false, false, pr->fi->tex[i].type);
-            }
-        }
     }
-#undef FTEX
     if (prof) prof_tex += SDL_GetTicksNS() - prof_tx_;
     bool movie_boxed = false;
     if (st.rt.ncolor && st.rt.color[0]) {
@@ -8841,11 +8738,9 @@ static void draw_(CmdRec *r, bool indexed) {
             LOG("\n");
         }
     }
-    {   // camera-attached effects sized for 16:9 are widened with the view (runtime/hle/widescreen.c)
-        extern float widescreen_effect_stretch(uint64_t fs_hash);
-        float k = widescreen_effect_stretch(g_cur_fs_hash);
+    {
+        float k = 1.0f;  // (Link's Awakening widened a few 16:9 camera effects here: none known in Odyssey)
         float vx = vp[0] * vp_sx + vp_ox, vw = vp[2] * vp_sx;
-        if (k > 1.0f) { vx -= vw * (k - 1) / 2; vw *= k; }
         float vy = vp[1] * vp_sy + vp_oy;
         fsr2_frame_jitter();
         if ((fsr2_jx != 0 || fsr2_jy != 0) && fsr2_scene_pass())  // (FSR 2: the frame's sub-pixel offset)
@@ -9003,21 +8898,6 @@ static void draw_(CmdRec *r, bool indexed) {
     uint32_t run_at[MAX_RUNS], run_n[MAX_RUNS];
     bool run_gold[MAX_RUNS];
     int nruns = 0;
-    if (pr->fi->uses_tint && (pr->vi->ssbo_read & 1) && st.sbuf[0][0].addr) {
-        extern bool pot_glow_active(void);
-        extern bool pot_instance_gold(const float *m);
-        uint64_t recs = st.sbuf[0][0].size / 64;
-        if (pot_glow_active() && (uint64_t)base_inst + inst <= recs) {
-            const float *m = (const float *)(uintptr_t)st.sbuf[0][0].addr;
-            for (uint32_t i = 0; i < inst; i++) {
-                bool g = pot_instance_gold(m + (size_t)(base_inst + i) * 16);
-                if (nruns && run_gold[nruns - 1] == g) { run_n[nruns - 1]++; continue; }
-                if (nruns == MAX_RUNS) { nruns = 0; break; }  // (too fragmented: draw as is)
-                run_at[nruns] = i; run_n[nruns] = 1; run_gold[nruns] = g; nruns++;
-            }
-            if (nruns == 1 && !run_gold[0]) nruns = 0;
-        }
-    }
     if (!nruns) { run_at[0] = 0; run_n[0] = inst; nruns = 1; run_gold[0] = false; }
     if (nruns == 1 && !raster_discard) {  // (the characters' draws, kept to be drawn again into the motion vectors)
         MvDrawCall dc = {.kind = g_ind_gpu && ind_ok ? 2 : use_index ? 1 : 0, .indexed = indexed};
@@ -9033,15 +8913,6 @@ static void draw_(CmdRec *r, bool indexed) {
     if (nruns == 1 && !raster_discard && planar_on())  // (the G-buffer's draws, kept to be drawn again mirrored)
         planar_capture(pr, pp, vl.used_streams, sets, ndyn, dyn, nv_dyn, gc_shift && (pr->vi->uses_gmem || pr->fi->uses_gmem), &pl_dc);
     for (int ri = 0; ri < nruns; ri++) {
-        if (nruns > 1 || run_gold[0]) {  // this run's tint: a fragment set of its own
-            float rtint[RECOLOUR_TINT_FLOATS] = {0};
-            extern void pot_gold_tint(float tint[8]);
-            if (run_gold[ri]) pot_gold_tint(rtint);
-            else recolour_tint_draw(recol, rtint);
-            uint32_t rdyn[MAX_BIND], nrdyn = 0;
-            VkDescriptorSet rset = stage_set(pr, pr->set_layout[1], 1, 1, pr->fi, rs0, rtint, 0, 0, 0, fii, rdyn, &nrdyn);
-            rec_CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pr->layout, 1, 1, &rset, nrdyn, nrdyn ? rdyn : NULL);
-        }
         if (raster_discard) {  // (rasterizer discard: the vertex stage runs - transform feedback - and nothing is drawn)
             VkRect2D none = {{0, 0}, {0, 0}};
             rec_CmdSetScissor(cb, 0, 1, &none);
@@ -11881,7 +11752,7 @@ void vk_present_draw(VkCommandBuffer cb, TexBackend *b, float vx, float vy, floa
     rec_CmdSetViewport(cb, 0, 1, &vp);
     float pc[12];
     memcpy(pc, pv, 32);
-    screen_filter_params(pc + 8);
+    pc[8] = pc[9] = pc[10] = pc[11] = 0;  // (the present shader's filter parameters: off)
     rec_CmdPushConstants(cb, present_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 48, pc);
     VkRect2D movie_sc;
     bool has_movie_sc = movie_boxed_present_scissor(b, vx, vy, vw, vh, g_vk.sc_extent.width, g_vk.sc_extent.height, &movie_sc);
@@ -12074,7 +11945,6 @@ void renderer_save_texture_tex(TexBackend *b, const char *path) {
     rec_CmdSetViewport(cb, 0, 1, &vp);
     rec_CmdSetScissor(cb, 0, 1, &sc);
     float pv[12] = {renderer_origin_lower_left() && !strstr(path, "window") ? 1.0f : 0.0f, 0, 0, 0, crop[0], crop[1], crop[2], crop[3]};
-    if (strstr(path, "frame_")) screen_filter_params(pv + 8);  // (shots of the game image: as shown)
     rec_CmdPushConstants(cb, present_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 48, pv);
     fullscreen_vertex_bind(cb);
     rec_CmdDraw(cb, 3, 1, 0, 0);

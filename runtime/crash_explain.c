@@ -12,8 +12,6 @@
 
 static char g_line[512];   // the first fatal line (FATAL message / "signal 11 accessing 0x10")
 static uint64_t g_pc;      // a crash's host pc (0: a FATAL)
-int rt_romfs_files = -1;   // the game's own RomFS files (runtime/services/fs.c; -1: not read yet)
-enum { ROMFS_FILES = 3836 };  // (every supported version: runtime/ui/launcher.mm counts the same)
 
 void rt_fatal_msg(const char *fmt, ...) {
     char b[512];
@@ -60,15 +58,9 @@ static bool in_gpu_driver(uint64_t pc) {
 void rt_crash_explain(char *out, size_t n, const char *log_path) {
     static const char *const report = "Please report it as a GitHub issue and attach the log file below. "
                                       "Your progress up to your last save or autosave is safe.";
-    const char *app = g_game_is_la ? "LAS Recomp" : "SMO-Recomp";
+    const char *app = "SMO-Recomp";
     char head[160], what[400];
-    // (the file count is Link's Awakening's: Pokémon Z-A's RomFS has its own, and every crash read as missing files)
-    if (g_game_is_la && rt_romfs_files >= 0 && rt_romfs_files < ROMFS_FILES) {
-        snprintf(head, sizeof head, "Your game files are incomplete");
-        snprintf(what, sizeof what, "%s found %d of the game's %d files, and the game stopped when it needed "
-                 "one that's missing. Copy your game files again so none are missing, then set them up again on the "
-                 "start screen (Game Files).", app, rt_romfs_files, (int)ROMFS_FILES);
-    } else if (has("doesn't fit its language")) {
+    if (has("doesn't fit its language")) {
         snprintf(head, sizeof head, "Your game files' text has been changed");
         snprintf(what, sizeof what, "The game's text for this language comes from another language (a translation "
                  "patch), and the game stopped at a question it can't show that way. Set up unmodified game files on "
@@ -80,7 +72,7 @@ void rt_crash_explain(char *out, size_t n, const char *log_path) {
     } else if (has("unsupported version of the game")) {
         snprintf(head, sizeof head, "Wrong version of the game");
         snprintf(what, sizeof what, "%s needs version %s of the game. Set up those game files on the start screen "
-                 "(Game Files).", app, g_game_is_la ? "1.0.0, 1.0.1 or 1.1.0" : "1.1.1");
+                 "(Game Files).", app, "1.3.0");
     } else if (has("no font for the game's text")) {
         snprintf(head, sizeof head, "No font for the game's text");
         snprintf(what, sizeof what, "Import the Switch fonts in Settings (Game font), or reinstall %s - it "

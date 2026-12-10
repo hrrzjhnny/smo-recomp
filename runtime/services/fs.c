@@ -18,7 +18,6 @@
 
 #include "../hle.h"
 #include "../platform.h"
-#include "../rando.h"
 #include "../settings.h"
 #include "../ipc.h"
 #include "../romfs_build.h"
@@ -197,7 +196,7 @@ static int ov_file_fd(int i) {
         if (fd < 0) errno = error;
     }
     if (fd < 0) {
-        if (!ov[i].warned) LOG("[fs] ERROR: can't open randomizer file %s (%s): the game reads zeros there\n", ov[i].path,
+        if (!ov[i].warned) LOG("[fs] ERROR: can't open mod file %s (%s): the game reads zeros there\n", ov[i].path,
                                strerror(errno));
         ov[i].warned = true;
         return -1;
@@ -212,7 +211,7 @@ static int ov_file_fd(int i) {
     return fd;
 }
 
-// Reboot: the next seed builds its own index / overlay when the game opens the RomFS again.
+// Reboot: the next boot builds its own index / overlay when the game opens the RomFS again.
 static void mounts_reset(void);
 RT_ON_RESET(fs_reset) {
     pthread_mutex_lock(&g_ov_lock);
@@ -253,14 +252,14 @@ static void rom_dir_path(const uint8_t *dmeta, uint32_t dsize, uint32_t dir, cha
     for (int i = n - 1; i >= 0; i--) { strlcat(out, parts[i], cap); strlcat(out, "/", cap); }
 }
 
-// ---- layered files: a randomizer seed's romfs/ folder, then each mods/<name>/romfs folder in the start screen's order
+// ---- layered files: each mods/<name>/romfs folder in the start screen's order
 // (settings mods_order; the rest by name; a folder in mods_off, or whose name starts with '_' or '.', is off); the
 // first layer with a file wins. A file the game's RomFS has is replaced (rom_index: its file-meta entry pointed at data
 // past the image's end); a new one is added (add_new_files), with any directories it needs.
 // Pokémon Z-A keeps its files in packs (arc/data.trpfs) listed by arc/data.trpfd, and reads a file from the RomFS
 // only when the list doesn't have it: so the game's data.trpfd is served without the layered files' entries
 // (trpfd_unlist). A mod's own data.trpfd is never used (it's made for the mod's game version).
-static char layer_root[17][1100];  // seed + optional Xbox presentation + 15 user mods
+static char layer_root[17][1100];  // optional Xbox presentation + up to 16 user mods
 static int nlayers = -1;
 static bool trinity;  // the RomFS has arc/data.trpfd
 static uint8_t *xbox_arc;
@@ -334,8 +333,6 @@ static void layer_init(void) {
     nlayers = 0;
     settings_load();
     if (xbox_layer_prepare()) strlcpy(layer_root[nlayers++], XBOX_ATTACK_ROOT, sizeof *layer_root);
-    const char *seed = rando_seed_dir();
-    if (seed) snprintf(layer_root[nlayers++], sizeof *layer_root, "%s/romfs", seed);
     DIR *d = opendir("mods");
     if (!d) return;
     char names[15][256];
@@ -739,7 +736,6 @@ static void rom_index(void) {
     if (ov_n) LOG("[fs] %d romfs files replaced (mods / randomizer)\n", ov_n);
     prompt_patch();
     if (ov_meta) { patches[npatches++] = (Patch){ov_meta_off, ov_meta_size, ov_meta}; }
-    rt_romfs_files = rom_nfiles;  // (the game's own: before a seed's added files; the crash dialog checks it)
     add_new_files(h, dmeta, dsz, fsz);
     // The hidden mod is ignored by the normal Mods scan. Only the opt-in layer
     // above exposes it, and the game reads its verified, renamed copy in memory.
@@ -782,15 +778,13 @@ static ssize_t romfs_read(uint8_t *dst, uint64_t size, uint64_t off) {
                     int fd = ov_file_fd(i);
                     r = fd < 0 ? -1 : pread(fd, dst + done, want, (off_t)in);
                     if (fd >= 0 && r != (ssize_t)want && !ov[i].warned) {
-                        LOG("[fs] ERROR: short read of randomizer file %s at %llu (%lld of %llu bytes, %s): zeros "
+                        LOG("[fs] ERROR: short read of mod file %s at %llu (%lld of %llu bytes, %s): zeros "
                             "there\n", ov[i].path, (unsigned long long)in, (long long)r, (unsigned long long)want,
                             r < 0 ? strerror(errno) : "file changed?");
                         ov[i].warned = true;
                     }
                     pthread_mutex_unlock(&g_ov_lock);
                 }
-                extern void enemy_random_filter(const char *host, uint64_t off, uint8_t *dst, uint64_t n);
-                if (r > 0) enemy_random_filter(ov[i].path, in, dst + done, (uint64_t)r);  // (enemy mode Random)
             }
             if (r < 0) r = 0;
             if ((uint64_t)r < n) memset(dst + done + r, 0, n - r);
@@ -835,7 +829,6 @@ bool romfs_find(const char *rel, uint64_t *off, uint64_t *size) {
 }
 ssize_t romfs_pread(uint8_t *dst, uint64_t size, uint64_t off) { return romfs_read(dst, size, off); }
 
-void romfs_file_read_hook(const char *path);
 
 // ------------------------------------------------------------------ IStorage (raw RomFS image)
 typedef struct { uint64_t size; int fd; } Storage;  // (fd: add-on content, plain_storage - the RomFS image reads through base_pread)
@@ -873,7 +866,6 @@ static void storage(Service *s, IpcReq *req, IpcResp *resp) {
             if (path && path != last) {
                 last = path;
                 if (getenv("LARECOMP_LOG_FILES")) LOG("[fs] read %s\n", path);
-                romfs_file_read_hook(path);
             }
         }
         static uint64_t reads, bytes;
@@ -1268,10 +1260,6 @@ static void file(Service *s, IpcReq *req, IpcResp *resp) {
         if (n < 0) resp->result = errno_result();
         if (n > 0 && !f->scratch && strstr(f->path, "savedata")) {
             LOG("[save] read %s off %lld size %lld -> guest %llx\n", f->path, (long long)off, (long long)size, (unsigned long long)b->addr);
-            extern void save_editor_file_read(const char *path, uint64_t addr, int64_t off, int64_t size);
-            save_editor_file_read(f->path, b->addr, off, n);
-            extern void flags_ext_save_read(const char *path, uint64_t addr, int64_t off, int64_t size);
-            flags_ext_save_read(f->path, b->addr, off, n);
         }
         OUT(int64_t, 0) = n < 0 ? 0 : n;
         resp_size(resp, 8);
@@ -1289,11 +1277,6 @@ static void file(Service *s, IpcReq *req, IpcResp *resp) {
             if (n < 0 && errno == EINTR) continue;
             if (n <= 0) { error = n ? errno : EIO; break; }
             done += n;
-        }
-        if (!error && !f->scratch && strstr(f->path, "savedata")) {
-            extern bool flags_ext_save_written(const char *path, uint64_t addr, int64_t off, int64_t size);
-            errno = 0;
-            if (!flags_ext_save_written(f->path, a->addr, off, size)) error = errno ? errno : EIO;
         }
         if (error && f->fs) file_failed(f, "write", error);
         else if (error) { errno = error; resp->result = errno_result(); }
@@ -1466,20 +1449,15 @@ static void filesystem(Service *s, IpcReq *req, IpcResp *resp) {
 static Service *open_host_fs(const char *sub) {
     HostFs *fs = calloc(1, sizeof *fs);
     if (getenv("LARECOMP_SAVE_DIR")) g_save_dir = getenv("LARECOMP_SAVE_DIR");  // test runs use a scratch copy
-    else if (rando_seed_dir()) {  // each randomizer seed has its own save slots
-        static char seed_save[600];
-        snprintf(seed_save, sizeof seed_save, "%s/save", rando_seed_dir());
-        g_save_dir = seed_save;
-    }
     snprintf(fs->root, sizeof fs->root, "%s/%s", g_save_dir, sub);
     char cmd[1200];
     snprintf(cmd, sizeof cmd, "%s", fs->root);
     for (char *q = cmd + 1; *q; q++)
         if (*q == '/') { *q = 0; mkdir(cmd, 0755); *q = '/'; }
     mkdir(cmd, 0755);
-    // (Link's Awakening only: Pokémon Z-A renames its save files while they are open - a working copy wouldn't follow
-    // the rename - so its saves are written in place, as before the journal)
-    fs->journaled = strcmp(sub, "sdcard") != 0 && g_game_is_la;
+    // (off: the journal - a working copy published at commit - was Link's Awakening's; Odyssey's saves are written in
+    // place, as Pokémon Z-A's were, which renamed its save files while they were open. Not yet tried with Odyssey)
+    fs->journaled = false;
     pthread_mutex_lock(&g_mount_lock);
     bool other_live = false;
     for (int i = 0; i < LIVE_MOUNTS_MAX; i++)

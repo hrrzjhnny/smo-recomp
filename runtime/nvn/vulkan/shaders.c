@@ -6,7 +6,6 @@
 #include <sys/stat.h>
 
 #include "shaders.h"
-#include "../screen_filter.h"
 
 void vk_shaders_init(void) {  // (compilers are per thread: check shaderc works at all)
     shaderc_compiler_t c = shaderc_compiler_initialize();
@@ -253,7 +252,6 @@ static const char *builtin_src(const char *name, int *stage) {
                "layout(location = 0) out vec4 o;\n"
                "void main() {\n"
                "  vec3 c = texture(t, uv).rgb;\n"
-               SCREEN_FILTER_SRC("vec3")
                "  o = vec4(c, 1.0);\n"
                "}\n";
     }

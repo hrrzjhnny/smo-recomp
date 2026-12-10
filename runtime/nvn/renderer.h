@@ -23,8 +23,6 @@ bool renderer_texture_sane(const NvnTexture *t);  // (its backend pointer is our
 void input_handle_event(const SDL_Event *e);
 void input_rumble_poll(void);
 void input_rumble_stop(void);
-void input_led_poll(void);  // controller light: UI thread, after input_rumble_poll
-void input_led_stop(void);
 bool input_user_blocked(const SDL_Event *e);
 struct SDL_Window;
 void input_mouse_update(struct SDL_Window *w);  // after each batch of events: the mouse camera holds the cursor or not

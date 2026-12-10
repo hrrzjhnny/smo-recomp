@@ -55,7 +55,6 @@ static uint64_t d(uint64_t a, uint64_t b) { return a > b ? a - b : 0; }  // (a b
 // select, the start screen, a reboot) - loading as well.
 static bool level_check(uint64_t now, uint64_t *changed_at, char *name, size_t n) {
     extern const char *game_level_name(void);
-    extern int game_in_play(void);
     static char last[64];
     const char *lv = game_level_name();
     if (strncmp(lv, last, sizeof last - 1)) {
@@ -63,7 +62,7 @@ static bool level_check(uint64_t now, uint64_t *changed_at, char *name, size_t n
         *changed_at = now;
     }
     if (name) snprintf(name, n, "%s", last);
-    return !g_game_is_la || game_in_play() != 0;  // (another game: no level to tell loads by - every slow frame is logged)
+    return true;  // (no level to tell loads by yet - game_level_name is "-": every slow frame is logged)
 }
 
 void slow_frame_present(uint64_t now, uint64_t gcpu) {

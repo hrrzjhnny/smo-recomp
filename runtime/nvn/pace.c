@@ -179,24 +179,18 @@ static void spike_test(void) {
 // The scene a frame shows, for the way back to 60 (see above): 0 when it isn't gameplay (no save in play, or no world on
 // screen: the pause menu, title, file select), else the level and camera zone, hashed.
 static uint64_t pace_scene(void) {
-    extern int game_in_play(void);              // hle/warp.c
-    extern bool world_on_screen(void);          // hle/mirror.c
-    extern const char *game_level_name(void);   // hle/widescreen.c
-    extern uint64_t game_camera_zone(void);     // hle/widescreen.c
-    if (!game_in_play() || !world_on_screen()) return 0;
-    uint64_t h = 1469598103934665603ull;  // (FNV-1a)
-    for (const char *c = game_level_name(); *c; c++) h = (h ^ (uint8_t)*c) * 1099511628211ull;
-    h = (h ^ game_camera_zone()) * 1099511628211ull;
-    return h ? h : 1;
+    // (Link's Awakening's level and camera zone told the scenes apart; Odyssey has no such hook yet: never gameplay -
+    // the hold is off for it anyway, pace_frame)
+    return 0;
 }
 
 void pace_frame(void) {
     spike_test();
     static int on = -1;
     if (on < 0) { const char *e = getenv("LARECOMP_PACE"); on = !e || atoi(e) != 0; }
-    // (Link's Awakening only: the hold writes its game manager - Pokémon Z-A has its own frame mode, rt_za_frame_cfg,
-    // and sizes its dynamic resolution from these counters; slow-looking ones dropped its resolution)
-    if (!g_game_is_la) on = 0;
+    // (off: the hold wrote Link's Awakening's game manager - hold_30. Odyssey keeps its own frame mode; the
+    // measurements below still feed the [slow] lines and the stats)
+    on = 0;
     static uint64_t last, last_wait;
     static uint8_t over[60];  // (bit 0: over - busy or late; bit 1: over by busy time)
     static float recent[60];  // the last 60 frames' cost (ms at 60 fps)

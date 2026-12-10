@@ -231,8 +231,6 @@ typedef struct TexBackend {
     uint32_t movie_w, movie_h;
     uint8_t astc_bw, astc_bh;  // ASTC without GPU support: decoded to RGBA8 on upload (runtime/nvn/astc.c)
     bool astc_srgb;
-    int tp;              // runtime/nvn/texpatch.c: 0 not checked yet, -1 none, else known UI texture + 1
-    uint32_t tp_gen;     // texpatch_generation() it was last uploaded with
     int reg;  // slot in textures.c's live list + 1 (a reboot destroys them all)
     struct NvnTexture *owner;  // the texture it belongs to (the live list holds backends, not textures: #70)
     bool hd;  // replaced by an HD texture pack's image (textures.c): sx / sy = its size over the game's

@@ -17,10 +17,6 @@ static const char *settings_file(void) {
     return e && *e ? e : "larecomp.ini";
 }
 
-const char *const g_enemy_colour_modes[N_ENEMY_COLOUR_MODES] = {"Off", "Random per seed", "Random every load"};
-static const char *const k_enemy_colour_keys[N_ENEMY_COLOUR_MODES] = {"off", "seed", "load"};  // (larecomp.ini)
-const char *const g_screen_filters[N_SCREEN_FILTERS] = {"Off", "Game Boy", "Game Boy Color", "Grayscale"};
-static const char *const k_screen_filter_keys[N_SCREEN_FILTERS] = {"off", "gameboy", "gameboy_color", "grayscale"};  // (else: off)
 
 unsigned g_gpu_vendor;
 bool gpu_feature_on(int feature, const char *env) {
@@ -45,7 +41,6 @@ Settings g_settings = {
     .movie_audio = true,
     .rumble = true,
     .rumble_strength = 100,
-    .controller_light = true,
     .menu_confirm = MENU_CONFIRM_CONTROLLER,
     .show_fps = false,
     .fps60_lock = true,  // ("Drop to 30 fps when needed" off unless the player turns it on)
@@ -56,22 +51,14 @@ Settings g_settings = {
     .gtao_strength = 100,
     .ssgi_strength = 100,
     .xess_quality = 3,
-    .inv_keys = true,
-    .tracker = true,
-    .tracker_filters = -1,
-    .chaos_letters = CHAOS_LETTERS_MAP,
-    .diff_damage = 1.0f,
     .mouse_camera = MOUSE_CAM_CAPTURED,
     .mouse_sens = 1.0f,
     .stick_deadzone = 15.0f,
-    .walk_speed = 1.0f,
-    .walk_speed_dungeons = false,
     .upscaler = UPSCALE_SHARP,  // (MetalFX on macOS, AMD FSR 1 on Windows)
     .upscaler_auto = true,
     .res_auto = true,
     .hdr_peak = 600,
     .hdr_paper = 200,
-    .livesplit_host = "localhost:16834",
 #ifndef __APPLE__
     .bg_input = true,  // (as before the setting; on macOS it needs Input Monitoring permission, so Off there)
 #endif
@@ -276,10 +263,6 @@ void settings_load(void) {
         char val[1024] = {0};  // (1024: mods_order / mods_off list several folder names)
         int fields = sscanf(line, " %63[^= ] = %1023[^\n]", key, val);
         if (fields < 1) continue;
-        if (!strcmp(key, "rando_seed")) {
-            strlcpy(g_settings.rando_seed, val, sizeof g_settings.rando_seed);
-            continue;
-        }
         // (the start screen's keys: an empty value is valid - no mods off, no order)
         if (!strcmp(key, "mods_order")) { strlcpy(g_settings.mods_order, val, sizeof g_settings.mods_order); continue; }
         if (!strcmp(key, "mods_off")) { strlcpy(g_settings.mods_off, val, sizeof g_settings.mods_off); continue; }
@@ -347,22 +330,15 @@ void settings_load(void) {
             for (int i = 0; i < SHARPEN_N; i++) if (!strcmp(val, sharpen_names[i])) g_settings.sharpen = i;
         }
         else if (!strcmp(key, "temporal_aa")) g_settings.taa = !strcmp(val, "fsr2") ? TAA_FSR2 : !strcmp(val, "dlaa") ? TAA_DLAA : TAA_GAME;
-        else if (!strcmp(key, "inv_keys")) g_settings.inv_keys = atoi(val) != 0;
-        else if (!strcmp(key, "dpad_move")) g_settings.dpad_move = atoi(val) != 0;
         else if (!strcmp(key, "rumble")) g_settings.rumble = atoi(val) != 0;
         else if (!strcmp(key, "rumble_strength")) g_settings.rumble_strength = atoi(val);
-        else if (!strcmp(key, "controller_light")) g_settings.controller_light = atoi(val) != 0;
         else if (!strcmp(key, "background_input")) g_settings.bg_input = atoi(val) != 0;
-        else if (!strcmp(key, "move_360")) g_settings.move_360 = atoi(val) != 0;
         else if (!strcmp(key, "battle_abxy_position")) g_settings.battle_abxy_position = atoi(val) != 0;
         else if (!strcmp(key, "xbox_attack_layout")) g_settings.xbox_attack_layout = atoi(val) != 0;
         else if (!strcmp(key, "mouse_camera")) g_settings.mouse_camera = !strcmp(val, "off") ? MOUSE_CAM_OFF : !strcmp(val, "hold") ? MOUSE_CAM_HOLD : MOUSE_CAM_CAPTURED;
         else if (!strcmp(key, "mouse_sens")) g_settings.mouse_sens = (float)atof(val);
         else if (!strcmp(key, "rstick_snap")) { int d = atoi(val); g_settings.rstick_snap = d < 0 ? 0 : d > 30 ? 30 : d; }
         else if (!strcmp(key, "stick_deadzone")) g_settings.stick_deadzone = (float)atof(val);
-        else if (!strcmp(key, "blur_removal")) g_settings.blur_removal = atoi(val) != 0;
-        else if (!strcmp(key, "hide_hero_icon")) g_settings.hide_hero_icon = atoi(val) != 0;
-        else if (!strcmp(key, "mirror_mode")) g_settings.mirror_mode = atoi(val) != 0;
         else if (!strcmp(key, "prompts")) g_settings.prompts = !strcmp(val, "nintendo") ? PROMPTS_NINTENDO : !strcmp(val, "xbox") ?
                                                               PROMPTS_XBOX : !strcmp(val, "playstation") ? PROMPTS_PLAYSTATION : !strcmp(val, "keyboard") ? PROMPTS_KEYBOARD : !strcmp(val, "steamdeck") ? PROMPTS_STEAMDECK : PROMPTS_AUTO;
         else if (!strcmp(key, "menu_confirm")) g_settings.menu_confirm = !strcmp(val, "game") ? MENU_CONFIRM_GAME
@@ -374,44 +350,11 @@ void settings_load(void) {
             for (int i = 1; i < N_LANGUAGES; i++)
                 if (!strcmp(v, g_language_codes[i])) g_settings.language = i;
         }
-        else if (!strcmp(key, "tracker")) g_settings.tracker = atoi(val) != 0;
-        else if (!strcmp(key, "tracker_filters")) g_settings.tracker_filters = atoi(val);
         else if (!strcmp(key, "menu_tip_seen")) g_settings.menu_tip_seen = atoi(val) != 0, tip_key = true;
         else if (!strcmp(key, "aspect_asked")) g_settings.aspect_asked = atoi(val) != 0, aspect_key = true;
         else if (!strcmp(key, "video_recommended"))
             g_settings.video_rec = !strcmp(val, "auto") ? VREC_AUTO : !strcmp(val, "done") ? VREC_DONE : VREC_ASK, video_key = true;
         else if (!strcmp(key, "onedrive_kept")) g_settings.onedrive_kept = atoi(val) != 0;
-        else if (!strcmp(key, "chaos_letters"))
-            g_settings.chaos_letters = !strcmp(val, "off") ? CHAOS_LETTERS_OFF : !strcmp(val, "explored") ? CHAOS_LETTERS_EXPLORED : CHAOS_LETTERS_MAP;
-        else if (!strcmp(key, "cheat_hearts")) g_settings.cheat_hearts = atoi(val) != 0;
-        else if (!strcmp(key, "cheat_ammo")) g_settings.cheat_ammo = atoi(val) != 0;
-        else if (!strcmp(key, "cheat_rupees")) g_settings.cheat_rupees = atoi(val) != 0;
-        else if (!strcmp(key, "cheat_hookshot")) g_settings.cheat_hookshot = atoi(val) != 0;
-        else if (!strcmp(key, "no_buff_drops")) g_settings.no_buff_drops = atoi(val) != 0;
-        else if (!strcmp(key, "diff_damage")) g_settings.diff_damage = (float)atof(val);
-        else if (!strcmp(key, "walk_speed")) g_settings.walk_speed = (float)atof(val);
-        else if (!strcmp(key, "walk_speed_dungeons")) g_settings.walk_speed_dungeons = atoi(val) != 0;
-        else if (!strcmp(key, "diff_ohko")) g_settings.diff_ohko = atoi(val) != 0;
-        else if (!strcmp(key, "diff_hero")) g_settings.diff_hero = atoi(val) != 0;
-        else if (!strcmp(key, "timer")) g_settings.timer = atoi(val) != 0;
-        else if (!strcmp(key, "timer_position")) g_settings.timer_pos = !strcmp(val, "right") ? TIMER_POS_RIGHT : TIMER_POS_LEFT;
-        else if (!strcmp(key, "livesplit")) g_settings.livesplit = atoi(val) != 0;
-        else if (!strcmp(key, "rando_options")) strlcpy(g_settings.rando_options, val, sizeof g_settings.rando_options);
-        else if (!strcmp(key, "livesplit_host")) strlcpy(g_settings.livesplit_host, val, sizeof g_settings.livesplit_host);
-        else if (!strcmp(key, "tunic")) col_parse(&g_settings.tunic, val);  // (colour rows: runtime/cosmetic_colour.c)
-        else if (!strcmp(key, "hearts")) col_parse(&g_settings.hearts, val);
-        else if (!strcmp(key, "hair")) col_parse(&g_settings.hair, val);
-        else if (!strcmp(key, "shield")) col_parse(&g_settings.shield, val);
-        else if (!strcmp(key, "skin")) col_parse(&g_settings.skin, val);
-        else if (!strcmp(key, "leaves")) col_parse(&g_settings.leaves, val);
-        else if (!strcmp(key, "grass")) col_parse(&g_settings.grass, val);
-        else if (!strcmp(key, "sand")) col_parse(&g_settings.sand, val);
-        else if (!strcmp(key, "screen_filter")) {
-            for (int i = 0; i < N_SCREEN_FILTERS; i++) if (!strcmp(val, k_screen_filter_keys[i])) g_settings.screen_filter = i;
-        }
-        else if (!strcmp(key, "enemy_colours")) {
-            for (int i = 0; i < N_ENEMY_COLOUR_MODES; i++) if (!strcmp(val, k_enemy_colour_keys[i])) g_settings.enemy_colours = i;
-        }
         else bind_settings_load(key, val);  // bind_pad_* / bind_key_*: runtime/hle/bindings.c
     }
     fclose(f);
@@ -475,8 +418,6 @@ void settings_save(void) {
     fprintf(f, "sharpening = %s\n", sharpen_names[g_settings.sharpen >= 0 && g_settings.sharpen < SHARPEN_N ? g_settings.sharpen : 0]);
     fprintf(f, "temporal_aa = %s\n", g_settings.taa == TAA_FSR2 ? "fsr2" : g_settings.taa == TAA_DLAA ? "dlaa" : "game");
     fprintf(f, "resolution = %s\n", g_settings.res_auto ? "auto" : res_name(g_settings.res_mode));
-    fprintf(f, "inv_keys = %d\n", g_settings.inv_keys);
-    fprintf(f, "dpad_move = %d\n", g_settings.dpad_move);
     fprintf(f, "battle_abxy_position = %d\n", g_settings.battle_abxy_position);
     fprintf(f, "xbox_attack_layout = %d\n", g_settings.xbox_attack_layout);
     static const char *const mouse_cam[] = {"off", "hold", "captured"};
@@ -484,52 +425,20 @@ void settings_save(void) {
             g_settings.mouse_sens);
     fprintf(f, "rumble = %d\n", g_settings.rumble);
     fprintf(f, "rumble_strength = %d\n", g_settings.rumble_strength);
-    fprintf(f, "controller_light = %d\n", g_settings.controller_light);
     fprintf(f, "background_input = %d\n", g_settings.bg_input);
     fprintf(f, "rstick_snap = %d\n", g_settings.rstick_snap);
     fprintf(f, "stick_deadzone = %.0f\n", g_settings.stick_deadzone);
-    fprintf(f, "move_360 = %d\nblur_removal = %d\nhide_hero_icon = %d\n", g_settings.move_360, g_settings.blur_removal,
-            g_settings.hide_hero_icon);
     static const char *const prompts[] = {"auto", "nintendo", "xbox", "playstation", "keyboard", "steamdeck"};
     fprintf(f, "prompts = %s\n", prompts[g_settings.prompts <= 5 ? g_settings.prompts : 0]);
     fprintf(f, "menu_confirm = %s\n", g_settings.menu_confirm == MENU_CONFIRM_CONTROLLER ? "controller" : "game");
-    fprintf(f, "mirror_mode = %d\n", g_settings.mirror_mode);
     fprintf(f, "language = %s\n", g_language_codes[g_settings.language > LANG_AUTO && g_settings.language < N_LANGUAGES
                                                      ? g_settings.language : LANG_AUTO]);
-    fprintf(f, "tracker = %d\n", g_settings.tracker);
-    if (g_settings.tracker_filters >= 0) fprintf(f, "tracker_filters = %d\n", g_settings.tracker_filters);
     fprintf(f, "aspect_asked = %d\n", g_settings.aspect_asked);
     fprintf(f, "video_recommended = %s\n",
             g_settings.video_rec == VREC_AUTO ? "auto" : g_settings.video_rec == VREC_DONE ? "done" : "none");
     fprintf(f, "menu_tip_seen = %d\n", g_settings.menu_tip_seen);
     fprintf(f, "onedrive_kept = %d\n", g_settings.onedrive_kept);
-    static const char *const letters[] = {"off", "explored", "map"};
-    fprintf(f, "chaos_letters = %s\n", letters[g_settings.chaos_letters]);
-    fprintf(f, "cheat_hearts = %d\ncheat_ammo = %d\ncheat_rupees = %d\n", g_settings.cheat_hearts, g_settings.cheat_ammo,
-            g_settings.cheat_rupees);
-    fprintf(f, "cheat_hookshot = %d\n", g_settings.cheat_hookshot);
-    fprintf(f, "no_buff_drops = %d\n", g_settings.no_buff_drops);
-    fprintf(f, "diff_damage = %.2f\ndiff_ohko = %d\ndiff_hero = %d\n", g_settings.diff_damage, g_settings.diff_ohko,
-            g_settings.diff_hero);
-    fprintf(f, "walk_speed = %.2f\n", g_settings.walk_speed);
-    fprintf(f, "walk_speed_dungeons = %d\n", g_settings.walk_speed_dungeons);
-    fprintf(f, "timer_position = %s\n", g_settings.timer_pos == TIMER_POS_RIGHT ? "right" : "left");
-    fprintf(f, "timer = %d\nlivesplit = %d\nlivesplit_host = %s\n", g_settings.timer, g_settings.livesplit,
-            g_settings.livesplit_host);
-    static const struct { const char *key; const CosColour *c; } cols[] = {
-        {"tunic", &g_settings.tunic}, {"hearts", &g_settings.hearts}, {"hair", &g_settings.hair},
-        {"shield", &g_settings.shield}, {"skin", &g_settings.skin},
-        {"leaves", &g_settings.leaves}, {"grass", &g_settings.grass}, {"sand", &g_settings.sand}};
-    for (size_t i = 0; i < sizeof cols / sizeof *cols; i++) {
-        char v[16];
-        col_format(cols[i].c, v, sizeof v);
-        fprintf(f, "%s = %s\n", cols[i].key, v);
-    }
-    fprintf(f, "enemy_colours = %s\n", k_enemy_colour_keys[g_settings.enemy_colours]);
-    fprintf(f, "screen_filter = %s\n", k_screen_filter_keys[g_settings.screen_filter]);
     bind_settings_save(f);
-    fprintf(f, "rando_seed = %s\n", g_settings.rando_seed);
-    if (g_settings.rando_options[0]) fprintf(f, "rando_options = %s\n", g_settings.rando_options);
     static const char *const ui_lang[] = {"auto", "en", "pt"};
     fprintf(f, "launcher_language = %s\n", ui_lang[g_settings.ui_lang <= UI_LANG_PT ? g_settings.ui_lang : 0]);
     fprintf(f, "mods_order = %s\nmods_off = %s\n", g_settings.mods_order, g_settings.mods_off);

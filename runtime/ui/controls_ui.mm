@@ -20,7 +20,6 @@ int input_pad_family(void);              // runtime/hle/input.c
 int settings_on_steam_deck(void);        // runtime/settings.c
 SDL_JoystickID input_active_pad(void);   // runtime/hle/input.c: the controller the game reads (0: none yet)
 void input_apply_background(void);
-bool menu_la_rows(void);  // runtime/ui/menu.mm: Link's Awakening's rows shown (the game loaded is it)
 }
 #define TR(en, pt) UI_TR(en, pt)  // (runtime/settings.h: the start screen's PT | EN)
 
@@ -360,13 +359,6 @@ extern "C" void controls_tab_draw(float scale) {
                       "permissão de Monitoramento de Entrada.")))
         input_apply_background();
 
-    if (menu_la_rows()) {  // (Link's Awakening's movement hooks: runtime/hle/qol.c, nothing for Pokémon Z-A)
-        opt_section("Movement");
-        opt_toggle("D-pad moves Link", &g_settings.dpad_move, false, "The d-pad moves Link like the control stick.");
-        opt_toggle("360-degree movement", &g_settings.move_360, false,
-                   "Link walks in the exact direction of the stick instead of snapping to 8 directions.");
-    }
-
     opt_section(TR("Controller", "Controle"));
     opt_toggle(TR("Rumble", "Vibração"), &g_settings.rumble, true, TR("Controller vibration.", "A vibração do controle."));
     if (g_settings.rumble) {
@@ -379,8 +371,6 @@ extern "C" void controls_tab_draw(float scale) {
             g_settings.rumble_strength = (i + 1) * 25;
         opt_indent(-1);
     }
-    if (menu_la_rows())  // (the light bar shows Link's health: runtime/led.h)
-        opt_toggle("Controller light", &g_settings.controller_light, true, "The light bar shows Link's health.");
     {
         char autol[64];  // (what Auto stands for now: bind_prompts_auto, the same rule as runtime/hle/pl.c)
         const char *names[] = {autol, "Nintendo", "Xbox", "PlayStation", TR("Keyboard", "Teclado"), "Steam Deck"};

@@ -1444,17 +1444,11 @@ static float g_fb = 1;  // pixel size per unit of a font's nominal size (Baloo 2
 static float g_s = 1;   // window pixels per layout unit
 static ImVec2 g_o;      // the window's top left
 static float W_ = 1280, H_ = 720;  // the window in layout units
-extern "C" int g_start_screen;  // runtime/hle/warp.c: the start screen is up (no game loaded: don't read its memory)
+extern "C" int g_start_screen;  // runtime/hle/game_state.c: the start screen is up (no game loaded: don't read its memory)
 void menu_tabs_draw(float scale, ImFont *font, ImFont *font_big, bool in_game, void (*prelaunch)(float));  // menu.mm
 void menu_tabs_focus(bool first_tab);
 extern int g_tab_request_ext;
 extern "C" void menu_apply_window_requests(void *sdl_window);
-// The Randomizer tab's Play / Play Now on the start screen (rando_tab.mm, Link's Awakening): start with that seed
-static bool g_play_pending;
-extern "C" void launcher_play_seed(const char *seed) {
-    snprintf(g_settings.rando_seed, sizeof g_settings.rando_seed, "%s", seed ? seed : "");
-    g_play_pending = true;
-}
 
 static const ImU32 C_TEXT = IM_COL32(238, 243, 246, 255), C_SOFT = IM_COL32(194, 209, 219, 255),
                    C_MUTED = IM_COL32(159, 179, 194, 255), C_GOLD = IM_COL32(242, 181, 68, 255),
@@ -2476,11 +2470,9 @@ extern "C" void launcher_run(char *root, size_t root_cap) {
                     }
                     if (rec_blocked) {
                         pressed = false;
-                        g_play_pending = false;
                         bar = {C_RED, TR("Update recovery required — Play disabled",
                                          "Recuperação de atualização necessária — Jogar desativado")};
                     }
-                    if (!rec_blocked && g_play_pending) pressed = true, g_play_pending = false;
                     // (a settings file from before the recommendation that already holds it: nothing to offer)
                     if (g_settings.video_rec == VREC_ASK && g_video_rec.known && settings_video_matches_recommended())
                         g_settings.video_rec = VREC_DONE, settings_save();

@@ -645,15 +645,10 @@ static bool prep_run_locked(const char *romfs, void (*progress)(int done, int to
     return true;
 }
 
-// (at the game's GPU device setup) Pokémon Z-A: always - the start screen can't prepare its shaders (vulkan/exec.c
-// renderer_prepare_begin), and here, during its logos, the ones its earlier runs kept (shader_seen_code) take well
-// under a second with warm caches. LARECOMP_SHADER_PREP=0: not; =1: Link's Awakening too (tests).
+// (at the game's GPU device setup) always - the start screen can't prepare the shaders (vulkan/exec.c
+// renderer_prepare_begin), and here, during the logos, the ones earlier runs kept (shader_seen_code) take well
+// under a second with warm caches. F1 > Compatibility; LARECOMP_SHADER_PREP=0: not.
 void shader_prep_boot(const char *romfs) {
-    extern int g_game_is_la;  // (runtime/rt.h)
-    // (Pokémon Z-A only; F1 > Compatibility)
-    if (g_game_is_la || !gpu_feature_on(GPU_SHADER_PREP, "LARECOMP_SHADER_PREP")) {
-        const char *e = getenv("LARECOMP_SHADER_PREP");
-        if (!(e && atoi(e))) return;  // (=1 still forces it, Link's Awakening included)
-    }
+    if (!gpu_feature_on(GPU_SHADER_PREP, "LARECOMP_SHADER_PREP")) return;
     shader_prep_run(romfs, NULL, NULL);
 }

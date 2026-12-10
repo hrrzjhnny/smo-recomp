@@ -19,7 +19,6 @@
 #include "../astc.h"
 #include "../tex_hash.h"
 #include "../renderer.h"
-#include "../texpatch.h"
 #include "../../settings.h"
 
 // ================================================================== formats
@@ -1080,9 +1079,6 @@ static void upload_texture(NvnTexture *t, TexBackend *b) {
     if (recheck < 0) recheck = ENV("LARECOMP_TEX_RECHECK") ? atol(ENV("LARECOMP_TEX_RECHECK")) : 3600;
     bool periodic = recheck > 0 && frame - b->full_frame >= (uint64_t)recheck && full_hash_budget >= total;
     if (!full && periodic) { full = true; full_hash_budget -= total; }
-    bool identified_now = !b->tp;  // (button prompts / Hero Mode icon: re-uploaded when their look changes)
-    if (identified_now) b->tp = texpatch_marker(t);
-    bool restyle = b->tp > 0 && b->tp <= TEXPATCH_RECOLOUR_BASE && b->uploaded && b->tp_gen != texpatch_generation();
     // The OS's page write tracking (exec.c vk_pages_changed, shared with the vertex cache): texture memory the CPU
     // hasn't written since the last check is not hashed at all (dynamic textures were fully hashed every frame,
     // ~2.4 MB a frame in the overworld). The periodic full hash stays as a safety net. LARECOMP_VK_TEX_WATCH=0: off.
@@ -1097,7 +1093,7 @@ static void upload_texture(NvnTexture *t, TexBackend *b) {
         else if (ch < 0) prof_tex_watch_unknown++, prof_tex_watch_gpu += ch == -2;
         if (ch >= 0) {
             b->wgen = now;
-            if (!ch && b->uploaded && !restyle) {
+            if (!ch && b->uploaded) {
                 if (!periodic) { prof_tex_watch_skips++; return; }
                 tracked_clean = true;
                 if (b->dynamic) full_hash_budget -= total;  // (the others took theirs above)
@@ -1105,7 +1101,7 @@ static void upload_texture(NvnTexture *t, TexBackend *b) {
         }
     }
     bool fast = tex_fast_hash();  // (runtime/nvn/tex_hash.h; LARECOMP_TEX_FASTHASH=0: the previous hashes)
-    if (!full && !restyle) {
+    if (!full) {
         prof_tex_samples++;
         uint64_t sh = fast ? tex_hash_sample(mem, total) : fnv_sample(mem, total);
         if (sh == b->sample_hash) return;
@@ -1118,17 +1114,15 @@ static void upload_texture(NvnTexture *t, TexBackend *b) {
     // (the sample is only compared while the texture isn't dynamic, and a dynamic one stays so: none for those)
     if (!fast) b->sample_hash = fnv_sample(mem, total);
     else if (!b->dynamic && !(b->uploaded && h != b->data_hash)) b->sample_hash = tex_hash_sample(mem, total);
-    if (b->uploaded && h == b->data_hash && !restyle) return;
+    if (b->uploaded && h == b->data_hash) return;
     if (tracked_clean && h != b->data_hash) {
         static int nmiss;
         if (nmiss++ < 20)
             LOG("[tex] %llx+%llx changed although its pages show no write since the last check (the safety net caught it)\n",
                 (unsigned long long)t->addr, (unsigned long long)total);
     }
-    if (b->uploaded && h != b->data_hash && !was_prefetched) b->dynamic = true;    // new contents (the game reused the memory for another image, or the data arrived after the first check): which
-    // known texture it is, if any, is decided again before this upload patches it
-    if (!identified_now && h != b->data_hash) b->tp = texpatch_marker(t);
-    if (b->tp > 0) b->tp_gen = texpatch_generation();
+    // new contents (the game reused the memory for another image, or the data arrived after the first check)
+    if (b->uploaded && h != b->data_hash && !was_prefetched) b->dynamic = true;
     b->data_hash = h;
     {   // LARECOMP_LOG_UPLOADS=<frame>: each upload of guest texel data from that frame on (the first 300): which
         // textures a slow frame re-uploads
@@ -1168,7 +1162,6 @@ static void upload_texture(NvnTexture *t, TexBackend *b) {
                 uint8_t *blocks = malloc((uint64_t)l.wb * l.hb * 16);
                 if (linear) for (uint32_t y = 0; y < l.hb; y++) memcpy(blocks + (uint64_t)y * l.wb * 16, src + (uint64_t)y * t->stride, l.wb * 16);
                 else tegra_deswizzle(src, blocks, l.wb, l.hb, 1, 16, l.block_height_log2, l.block_depth_log2);
-                if (b->tp > 0 && layer == 0) texpatch_apply(b->tp - 1, lv, blocks, l.w, l.h, l.wb * 16);
                 VkSpan s = vk_transient((uint64_t)l.w * l.h * 4, 16);
                 astc_decode_ldr(blocks, l.w, l.h, b->astc_bw, b->astc_bh, b->astc_srgb, s.ptr);
                 free(blocks);
@@ -1187,12 +1180,11 @@ static void upload_texture(NvnTexture *t, TexBackend *b) {
             uint8_t *lin = expand ? malloc(sz) : s.ptr;
             const uint8_t *src = (const uint8_t *)(uintptr_t)t->addr + layer * layer_size + l.offset;
             Unpack u = {src, lin, l.wb, l.hb, l.d, fi->bpb, l.block_height_log2, l.block_depth_log2, row, t->stride, linear};
-            if (!expand && !(b->tp > 0 && layer == 0) && unpack_threads()) {  // (done before the submission: above)
+            if (!expand && unpack_threads()) {  // (done before the submission: above)
                 if (up_n == up_cap) up_q = realloc(up_q, sizeof *up_q * (up_cap = up_cap ? up_cap * 2 : 256));
                 up_q[up_n++] = u;
                 up_bytes += sz;
             } else unpack_one(&u);
-            if (b->tp > 0 && layer == 0) texpatch_apply(b->tp - 1, lv, lin, l.w, l.h, row);
             if (expand) {  // RGB8 -> RGBA8
                 uint8_t *o = s.ptr;
                 uint64_t n = (uint64_t)l.wb * l.hb * l.d;
