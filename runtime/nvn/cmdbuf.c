@@ -35,20 +35,58 @@ static CmdRec *raw_rec(uint64_t at, uint32_t op, uint32_t size) {
 // reached only through a jump from the guest chunk it continues (its owner), and lives until the game gives that
 // guest memory to a command buffer again (the old list is gone then). Kept by owner in a hash: with the pacing below
 // there are thousands at a time.
-typedef struct Overflow { uint64_t owner; void *mem; struct Overflow *next; } Overflow;
+typedef struct Overflow { uint64_t owner; void *mem; uint64_t size; struct Overflow *next; } Overflow;
 #define OVERFLOW_BUCKETS 4096
 static Overflow *overflows[OVERFLOW_BUCKETS];
 static pthread_mutex_t overflow_lock = PTHREAD_MUTEX_INITIALIZER;
+// (diagnostic, Super Mario Odyssey's 0x50 bad list) the last CMH command-memory events - a chunk handed to a command
+// buffer (AddCommandMemory) or an overflow chunk freed - with the render queue's item count then (rq_enq_count). A bad
+// list's record (exec.c cmd_bad_log2) is looked up here: memory re-given or freed AFTER its item was queued means the
+// game reused command memory our render thread had not translated yet (a reuse race), not a bad handle the game passed
+typedef struct { uint64_t lo, hi, q; int kind; } CmdMemEv;  // kind 0: AddCommandMemory, 1: overflow chunk freed
+#define CMH 8192
+static CmdMemEv cmh[CMH];
+static _Atomic uint64_t cmh_n;
+static void cmh_put(uint64_t lo, uint64_t size, int kind) {
+    CmdMemEv *e = &cmh[atomic_fetch_add(&cmh_n, 1) % CMH];
+    e->lo = lo, e->hi = lo + size, e->kind = kind, e->q = rq_enq_count();
+}
+// the newest event covering a (racy reads: a diagnostic); returns how many matched, fills *q / *kind of the newest
+int cmd_mem_history(uint64_t a, uint64_t *q, int *kind, uint64_t *lo) {
+    uint64_t n = atomic_load(&cmh_n), k = n > CMH ? CMH : n;
+    int hits = 0;
+    for (uint64_t i = 0; i < k; i++) {
+        const CmdMemEv *e = &cmh[(n - 1 - i) % CMH];
+        if (a >= e->lo && a < e->hi) {
+            if (!hits++) *q = e->q, *kind = e->kind, *lo = e->lo;
+        }
+    }
+    return hits;
+}
 static unsigned overflow_bucket(uint64_t owner) { return (unsigned)((owner >> 4) * 0x9E3779B97F4A7C15ull >> 52) & (OVERFLOW_BUCKETS - 1); }
 
+// (a freed chunk waits until the render thread has finished every item queued before: a list of it still being
+// translated reads our records, not freed memory - cmd_host puts every list in such chunks. o->size: the queue count)
+static Overflow *ov_dead, **ov_dead_tail = &ov_dead;
 static void overflow_free(uint64_t owner) {
     pthread_mutex_lock(&overflow_lock);
+    uint64_t done = rq_done_count();
+    while (ov_dead && ov_dead->size <= done) {
+        Overflow *o = ov_dead;
+        ov_dead = o->next;
+        if (!ov_dead) ov_dead_tail = &ov_dead;
+        free(o->mem);
+        free(o);
+    }
     for (Overflow **p = &overflows[overflow_bucket(owner)]; *p;) {
         if ((*p)->owner == owner) {
             Overflow *o = *p;
             *p = o->next;
-            free(o->mem);
-            free(o);
+            cmh_put((uint64_t)(uintptr_t)o->mem, o->size, 1);
+            o->size = rq_enq_count();
+            o->next = NULL;
+            *ov_dead_tail = o;
+            ov_dead_tail = &o->next;
         } else {
             p = &(*p)->next;
         }
@@ -58,13 +96,34 @@ static void overflow_free(uint64_t owner) {
 
 // Room for `need` bytes and the jump at the end, and for what the hardware would still record in the game's chunk at
 // our size: the records the pacing keeps out of the game's memory (at most 64 KB, or need if more).
+// Super Mario Odyssey: records never go in the game's command memory - every list lives in host chunks owned by the
+// game's chunk (freed as overflow chunks are, when the game gives that memory out again; the handle is then a host
+// address, as for a list begun in an overflow chunk). Its small reusable lists (FUN_7000983760: a barrier, one
+// CallCommands, the end) get buffers 0x9c bytes apart but are declared max(size, 0x200) to AddCommandMemory; our
+// records (0x50 + 0x58 + 0x50) ran into the next buffer, and its next recording overwrote our CALL's handle with
+// 0x50 - the "command list at 0x50" lines (found with REA: SMO-NOTES 2026-12-09). LARECOMP_NVN_CMD_HOST=0: off,
+// =1: on for any game
+static bool cmd_host(void) {
+    static int on = -1;
+    if (on < 0) {
+        extern bool g_smo;
+        const char *e = ENV("LARECOMP_NVN_CMD_HOST");
+        on = e ? atoi(e) != 0 : g_smo;
+        if (on) LOG("[nvn] command lists kept in host memory (LARECOMP_NVN_CMD_HOST=0: in the game's)\n");
+    }
+    return on;
+}
+
+static uint64_t cmd_ratio(void);
 static void overflow_chunk(NvnCmdBuf *cb, uint32_t need, uint64_t ratio) {
     uint64_t size = cb->hw_left * ratio + 2 * JUMP_RESERVE;
     if (size > 0x10000 || !cb->callback || ratio == 1) size = 0x10000;  // (nobody to ask for more: as large as before)
+    if (cmd_host() && size < 0x1000) size = 0x1000;  // (one per small list: no tiny mallocs)
     if (size < need + JUMP_RESERVE) size = need + JUMP_RESERVE;
     Overflow *o = malloc(sizeof *o);
     o->owner = cb->owner ? cb->owner : cb->mem;
     o->mem = malloc(size);
+    o->size = size;
     pthread_mutex_lock(&overflow_lock);
     Overflow **head = &overflows[overflow_bucket(o->owner)];
     o->next = *head;
@@ -72,7 +131,7 @@ static void overflow_chunk(NvnCmdBuf *cb, uint32_t need, uint64_t ratio) {
     pthread_mutex_unlock(&overflow_lock);
     static int logged;
     if (logged++ < 5) LOG("[nvn] command memory overflow: %u bytes, list goes on in host memory\n", need);
-    if (cb->mem) {
+    if (cb->mem && !(cmd_host() && !cb->owner)) {  // (cmd_host: nothing of ours in the game's chunk to chain from)
         CmdRec *j = raw_rec(cb->mem + cb->used, CMD_JUMP, sizeof(CmdRec));
         j->x[0] = (uint64_t)(uintptr_t)o->mem;
     }
@@ -85,7 +144,20 @@ static void overflow_chunk(NvnCmdBuf *cb, uint32_t need, uint64_t ratio) {
 NVN(nvnCommandBufferAddCommandMemory) {
     NvnCmdBuf *cb = cb_of(A(0));
     uint64_t mem = HOST(NvnPool, A(1))->storage + A(2), size = A(3);
+    cmh_put(mem, size, 0);
+    uint64_t old = cb->mem ? cb->mem + cb->used : 0;
+    bool chain = cmd_host() && cb->recording && old && cb->owner && cb->owner != mem;  // (an open list: always in a host chunk)
     overflow_free(mem);  // (records there from an earlier list are dead)
+    if (cmd_host()) {  // (the game's chunk only owns a host chunk; a list being recorded jumps there)
+        cb->owner = 0;
+        cb->mem = mem;
+        cb->size = size;
+        cb->used = 0;
+        cb->hw_size = cb->hw_left = size;
+        overflow_chunk(cb, 0, cmd_ratio());
+        if (chain) raw_rec(old, CMD_JUMP, sizeof(CmdRec))->x[0] = cb->mem;
+        return;
+    }
     cb->owner = 0;
     if (cb->recording && cb->mem) {
         // chain the list being recorded into the new chunk

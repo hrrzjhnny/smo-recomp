@@ -26,6 +26,8 @@ void rq_upload(NvnTexture *t, int kind, void *data, uint32_t w, uint32_t h, uint
 // Waiting (any thread): everything up to item q is translated and submitted to the GPU; the returned value is the
 // backend's submission number to wait on for the GPU side (renderer_wait_seq).
 uint64_t rq_wait_item(uint64_t q);
+uint64_t rq_enq_count(void);  // (no lock: racy reads)
+uint64_t rq_done_count(void);  // items the render thread has finished  // (no lock: a diagnostic's racy read of the items queued so far)
 uint64_t rq_fence_seq(void);  // the item a fence placed now belongs to (the last one queued)
 // (LARECOMP_LOG_PACE) item q's place: items queued after it, not translated yet; true: in the frame being recorded
 bool rq_fence_info(uint64_t q, uint64_t *behind, bool *untranslated);

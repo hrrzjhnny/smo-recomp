@@ -29,6 +29,7 @@
 #include "../recolour.h"
 #include "../screen_filter.h"
 #include "../shader_prep.h"
+#include "../rqueue.h"
 #include "../../settings.h"
 
 // Counters the draw path bumps (stats, VK_PROF), one set per translating thread: the shadow workers' parts bumped the
@@ -2505,6 +2506,16 @@ static void compile_program(void *arg) {
     p->vs = vk_module(sv, nv);
     p->fs = vk_module(sf, nf);
     if (spirv_strip_early_tests(sf, &nf)) p->fs_late = vk_module(sf, nf);
+    {   // (RenderDoc: the game's shader addresses on the modules - LARECOMP_RDOC_FRAME, device.c vk_debug_name)
+        extern void vk_debug_name(uint64_t handle, VkObjectType type, const char *name);
+        char nm[48];
+        snprintf(nm, sizeof nm, "vs %llx", (unsigned long long)p->code[0]);
+        vk_debug_name((uint64_t)p->vs, VK_OBJECT_TYPE_SHADER_MODULE, nm);
+        snprintf(nm, sizeof nm, "fs %llx", (unsigned long long)p->code[1]);
+        vk_debug_name((uint64_t)p->fs, VK_OBJECT_TYPE_SHADER_MODULE, nm);
+        snprintf(nm, sizeof nm, "fs %llx late", (unsigned long long)p->code[1]);
+        vk_debug_name((uint64_t)p->fs_late, VK_OBJECT_TYPE_SHADER_MODULE, nm);
+    }
     free(sv);
     free(sf);
     mark_dynamic(p);
@@ -12176,16 +12187,17 @@ static int sw_list_draws_at(uint64_t handle, const CmdRec **stop) {
     if (stop) *stop = NULL;
     int draws = 0;
     uint64_t p = handle;
+    const CmdRec *jf = NULL;
     for (int guard = 0; guard < 100000; guard++) {
         const CmdRec *r = (const CmdRec *)(uintptr_t)p;
-        if (cmd_ptr_bad(p)) { if (p) cmd_bad_log(p, "sw_list_draws_at"); return -1; }  // (a JUMP to 0 / a null handle: Super Mario Odyssey - exec_list skips such a list)
+        if (cmd_ptr_bad(p)) { if (p) cmd_bad_log2(p, "sw_list_draws_at", jf, handle); return -1; }  // (a JUMP to 0 / a null handle: Super Mario Odyssey - exec_list skips such a list)
         // (as exec_list: the records' first read misses the caches. Only their headers are read here, ~100 bytes
         // apart: further ahead than exec_list, which spends longer on each)
         __builtin_prefetch((const char *)r + 1024);
         __builtin_prefetch((const char *)r + 2048);
         switch (r->op) {
         case CMD_END: return draws;
-        case CMD_JUMP: p = r->x[0]; continue;
+        case CMD_JUMP: jf = r; p = r->x[0]; continue;
         case CMD_DRAW_ARRAYS: case CMD_DRAW_ELEMENTS: case CMD_DRAW_ARRAYS_INDIRECT: case CMD_DRAW_ELEMENTS_INDIRECT:
             draws++;
             break;
@@ -12998,12 +13010,13 @@ static uint64_t sw_try(const uint64_t *h, uint64_t i, uint64_t n, int depth, uin
             uint64_t q = h[li];
             if (pf && li + 2 < n) __builtin_prefetch((const void *)(uintptr_t)h[li + 2]);
             if (pf && li + 1 < n) __builtin_prefetch((const void *)(uintptr_t)h[li + 1]);
+            const CmdRec *jf = NULL;
             for (int g = 0; g < 100000 && draws < SW_MIN_DRAWS; g++) {
                 const CmdRec *r = (const CmdRec *)(uintptr_t)q;
-                if (cmd_ptr_bad(q)) { if (q) cmd_bad_log(q, "sw_try"); break; }  // (a null command handle in a CALL: Super Mario Odyssey's title scene has some - an empty list)
+                if (cmd_ptr_bad(q)) { if (q) cmd_bad_log2(q, "sw_try", jf ? jf : (const CmdRec *)((const uint8_t *)h - offsetof(CmdRec, extra)), jf ? h[li] : li); break; }  // (a null command handle in a CALL: Super Mario Odyssey's title scene has some - an empty list)
                 if (pf) { __builtin_prefetch((const uint8_t *)r + 256); __builtin_prefetch((const uint8_t *)r + 512); }
                 if (r->op == CMD_END) break;
-                if (r->op == CMD_JUMP) { q = r->x[0]; continue; }
+                if (r->op == CMD_JUMP) { jf = r; q = r->x[0]; continue; }
                 if (r->op == CMD_DRAW_ARRAYS || r->op == CMD_DRAW_ELEMENTS || r->op == CMD_DRAW_ARRAYS_INDIRECT ||
                     r->op == CMD_DRAW_ELEMENTS_INDIRECT)
                     draws++;
@@ -13054,6 +13067,49 @@ void cmd_bad_log(uint64_t p, const char *where) {  // (nvn.h cmd_ptr_bad: the fi
         LOG("[exec] command list at %#llx (%s, frame %llu): not a list - skipped (%d so far)\n", (unsigned long long)p, where,
             (unsigned long long)renderer_present_count(), k + 1);
 }
+// (Super Mario Odyssey's 0x50 bad list: which record led there, and was its command memory re-given (AddCommandMemory)
+// or its overflow chunk freed after this item was queued - the game reusing memory our render thread had not read yet.
+// The first 40, then every 500th; LARECOMP_CMD_BAD_TRACE=0: the short line only)
+static void cmd_mem_say(const char *what, uint64_t a, uint64_t item) {
+    uint64_t q = 0, lo = 0;
+    int kind = 0, hits = cmd_mem_history(a, &q, &kind, &lo);
+    if (!hits) { LOG("[exec]   %s %#llx: in no recent command-memory event\n", what, (unsigned long long)a); return; }
+    LOG("[exec]   %s %#llx: newest event %s chunk %#llx +%#llx at queue count %llu -> %s (%d events cover it)\n", what,
+        (unsigned long long)a, kind ? "overflow-freed" : "AddCommandMemory", (unsigned long long)lo,
+        (unsigned long long)(a - lo), (unsigned long long)q,
+        !item ? "no item (not the render thread)" : q >= item ? "AFTER this item was queued: REUSED while untranslated"
+                                                              : "before this item was queued", hits);
+}
+void cmd_bad_log2(uint64_t p, const char *where, const CmdRec *from, uint64_t root) {
+    static _Atomic int n;
+    static int on = -1;
+    if (on < 0) on = !getenv("LARECOMP_CMD_BAD_TRACE") || atoi(getenv("LARECOMP_CMD_BAD_TRACE"));
+    cmd_bad_log(p, where);
+    int k = atomic_fetch_add(&n, 1);
+    if (!on || !(k < 40 || k % 500 == 0)) return;
+    uint64_t item = rq_current_item();
+    LOG("[exec]   bad %#llx in %s: item %llu (queued so far %llu), list %#llx, reached %s\n", (unsigned long long)p, where,
+        (unsigned long long)item, (unsigned long long)rq_enq_count(), (unsigned long long)root,
+        !from ? "as a list handle" : from->op == CMD_CALL ? "from a CALL" : "by a JUMP");
+    if (from && from->op == CMD_CALL) {  // (root: the handle's index in it)
+        const uint64_t *h = (const uint64_t *)from->extra;
+        uint64_t nh = from->x[0], i = root;
+        LOG("[exec]   CALL record %#llx: size %u, %llu handles, bad one is #%llu; handles %#llx %#llx [%#llx] %#llx %#llx\n",
+            (unsigned long long)(uintptr_t)from, from->size, (unsigned long long)nh, (unsigned long long)i,
+            (unsigned long long)(i >= 2 ? h[i - 2] : 0), (unsigned long long)(i >= 1 ? h[i - 1] : 0), (unsigned long long)h[i],
+            (unsigned long long)(i + 1 < nh ? h[i + 1] : 0), (unsigned long long)(i + 2 < nh ? h[i + 2] : 0));
+        cmd_mem_say("CALL record", (uint64_t)(uintptr_t)from, item);
+        cmd_mem_say("bad handle slot", (uint64_t)(uintptr_t)&h[i], item);
+        return;
+    }
+    if (from) {
+        LOG("[exec]   jump record %#llx: op %u size %u x0 %#llx x1 %#llx (list +%#llx)\n", (unsigned long long)(uintptr_t)from,
+            from->op, from->size, (unsigned long long)from->x[0], (unsigned long long)from->x[1],
+            (unsigned long long)((uint64_t)(uintptr_t)from - root));
+        cmd_mem_say("jump record", (uint64_t)(uintptr_t)from, item);
+    }
+    if (root) cmd_mem_say("list start", root, item);
+}
 static void exec_list(uint64_t handle, int depth) {
     TLS_LOCALS();
 #define st_cur() st_l_
@@ -13061,11 +13117,12 @@ static void exec_list(uint64_t handle, int depth) {
 #define pass_cur() pass_l_
 #define sw_ctx() ctx_l_
     uint64_t p = handle;
+    const CmdRec *jfrom = NULL;  // (the JUMP that led to p: cmd_bad_log2)
     bool sw_no = false;  // (sw_tail said no in this list: not again until its targets change - a scan of the rest each draw)
     for (int guard = 0; guard < 10000000; guard++) {
         CmdRec *r = (CmdRec *)(uintptr_t)p;
         if (cmd_ptr_bad(p)) {  // (a null list, or a JUMP to nothing: seen in Super Mario Odyssey's title scene - nothing to run)
-            if (p) { cmd_bad_log(p, "exec_list"); return; }
+            if (p) { cmd_bad_log2(p, "exec_list", jfrom, handle); return; }
             static int nlog;
             if (nlog++ < 10) LOG("[exec] null command list (%s, depth %d): skipped\n", guard ? "a JUMP to 0" : "handle 0", depth);
             return;
@@ -13090,13 +13147,14 @@ static void exec_list(uint64_t handle, int depth) {
             xm_flush_back();  // (xm_batch: the sessions' output, to the heap before anything that may read it)
         switch (r->op) {
         case CMD_END: return;
-        case CMD_JUMP: p = r->x[0]; continue;
+        case CMD_JUMP: jfrom = r; p = r->x[0]; continue;
         case CMD_CALL: {
             const uint64_t *h = x;
             uint64_t skip = 0;
             for (uint64_t i = 0; i < r->x[0] && depth < 8; i++) {
                 uint64_t done = i >= skip ? sw_try(h, i, r->x[0], depth, &skip) : 0;  // (lists translated by the shadow workers)
                 if (done) { i += done - 1; continue; }
+                if (h[i] && cmd_ptr_bad(h[i])) { cmd_bad_log2(h[i], "exec_list CALL", r, i); continue; }
                 exec_list(h[i], depth + 1);
             }
             break;

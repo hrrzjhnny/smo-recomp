@@ -563,6 +563,8 @@ uint64_t rq_fence_seq(void) {
     return q;
 }
 
+uint64_t rq_enq_count(void) { return __atomic_load_n(&q_enq, __ATOMIC_RELAXED); }
+uint64_t rq_done_count(void) { return __atomic_load_n(&q_done, __ATOMIC_ACQUIRE); }
 uint64_t rq_frame(void) { return exec_frame; }
 
 // A helper of the render thread (vulkan/exec.c's shadow workers: they translate part of the item it runs): the same

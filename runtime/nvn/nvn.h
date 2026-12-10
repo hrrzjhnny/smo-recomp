@@ -150,6 +150,9 @@ typedef struct {
 // thread faulted reading it. Callers skip such a list as an empty one; cmd_bad_log names the value once in a while.
 static inline bool cmd_ptr_bad(uint64_t p) { return p < 0x10000; }
 void cmd_bad_log(uint64_t p, const char *where);
+// (diagnostic) the same with the record that led to p (a JUMP; NULL: p was a list's handle) and the list's first record
+void cmd_bad_log2(uint64_t p, const char *where, const CmdRec *from, uint64_t root);
+int cmd_mem_history(uint64_t a, uint64_t *q, int *kind, uint64_t *lo);  // (cmdbuf.c) see there
 
 enum {
     CMD_END = 0, CMD_JUMP, CMD_CALL,
