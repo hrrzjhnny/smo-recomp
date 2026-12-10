@@ -7736,10 +7736,25 @@ static bool wait_built(_Atomic int *state, const CmdRec *r, bool indexed, bool p
     SWU();
     return ok;
 }
+// Super Mario Odyssey renders its surroundings ONCE per scene, at load: a 128x128 scene capture, then from it the
+// 256x256 environment map every lit surface reflects (6 faces). A draw of those skipped while its pipeline builds
+// (it's a new scene: many are) leaves a hole - too much sky - that stays until the next scene, and the whole scene is
+// lit from it: the white mist / white ground of the Cap Kingdom (playtest 6: the capture at frame 7939 ran in the
+// same frame as 41 pipeline builds). Draws into small square targets wait for their build like a full-screen pass
+// (a load-time hitch instead). LARECOMP_SMO_CAPTURE_WAIT=0: skipped as other scene draws.
+static bool smo_capture_draw(void) {
+    extern bool g_smo;
+    static int on = -1;
+    if (on < 0) on = !ENV("LARECOMP_SMO_CAPTURE_WAIT") || atoi(ENV("LARECOMP_SMO_CAPTURE_WAIT")) != 0;
+    if (!g_smo || !on) return false;
+    const NvnTexture *t = st.rt.ncolor && st.rt.color[0] ? st.rt.color[0] : st.rt.depth;
+    return t && t->width == t->height && t->width >= 32 && t->width <= 256;
+}
 static bool wait_built_(_Atomic int *state, const CmdRec *r, bool indexed, bool pipe) {
     static int wait_all = -1;  // LARECOMP_VK_WAIT_ALL_SMALL=1: every draw of up to 6 vertices waits, as before
     if (wait_all < 0) wait_all = ENV("LARECOMP_VK_WAIT_ALL_SMALL") != NULL;
-    if (r->x[2] > 6 || (!wait_all && (blended() || scene_quad(r)))) return wait_scene(state);
+    bool capture = smo_capture_draw();
+    if (!capture && (r->x[2] > 6 || (!wait_all && (blended() || scene_quad(r))))) return wait_scene(state);
     static _Atomic int *gave_up[64];
     static int ngave_up;
     for (int i = 0; i < ngave_up; i++) if (gave_up[i] == state) return false;
@@ -7750,8 +7765,8 @@ static bool wait_built_(_Atomic int *state, const CmdRec *r, bool indexed, bool 
     static int n;  // (from 5 ms: the first 20 of any length were all at startup, under 2 ms)
     if (now - t0 >= 5000000ull && n++ < 60) {  // (what the draw is: which draws are worth a wait)
         const NvnTexture *t = st.rt.ncolor ? st.rt.color[0] : NULL;
-        LOG("[vk] full-screen draw waited %.1f ms for its %s (%llu vertices x%u, blend %#x, depth test %d, %d targets "
-            "%ux%u fmt %#x, viewport %.0fx%.0f, vs %llx fs %llx)\n", (now - t0) / 1e6, pipe ? "pipeline" : "shaders",
+        LOG("[vk] %s draw waited %.1f ms for its %s (%llu vertices x%u, blend %#x, depth test %d, %d targets "
+            "%ux%u fmt %#x, viewport %.0fx%.0f, vs %llx fs %llx)\n", capture ? "capture" : "full-screen", (now - t0) / 1e6, pipe ? "pipeline" : "shaders",
             (unsigned long long)r->x[2], (uint32_t)r->x[indexed ? 6 : 4], st.color_state[0], st.ds[0] && st.rt.depth,
             st.rt.ncolor, t ? t->width : 0, t ? t->height : 0, t ? t->format : 0, st.viewport[0][2], st.viewport[0][3],
             (unsigned long long)st.program->stages[0].code_addr, (unsigned long long)st.program->stages[1].code_addr);
