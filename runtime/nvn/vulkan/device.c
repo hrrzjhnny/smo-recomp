@@ -152,20 +152,6 @@ static bool ab_inst_ext, ab_on;  // (GPU address binding report: below, after g_
 static void ab_messenger_create(void);
 // LARECOMP_VK_VALIDATION=1: Khronos validation layer (MSYS2 package vulkan-validation-layers)
 // LARECOMP_VK_VALIDATION_STOP=1: require that layer and its callback, and exit nonzero on the first error.
-// (LARECOMP_RDOC_FRAME: a debug name on a Vulkan object - the game's shader addresses on modules, for RenderDoc)
-void vk_debug_name(uint64_t handle, VkObjectType type, const char *name) {
-    static int on = -1;
-    static PFN_vkSetDebugUtilsObjectNameEXT f;
-    if (on < 0) {
-        on = getenv("LARECOMP_RDOC_FRAME") != NULL;
-        if (on) f = (PFN_vkSetDebugUtilsObjectNameEXT)vkGetInstanceProcAddr(g_vk.inst, "vkSetDebugUtilsObjectNameEXT");
-        if (on && !f) { LOG("[rdoc] no vkSetDebugUtilsObjectNameEXT: objects unnamed\n"); on = 0; }
-    }
-    if (!on || !handle) return;
-    VkDebugUtilsObjectNameInfoEXT ni = {.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT, .objectType = type,
-                                        .objectHandle = handle, .pObjectName = name};
-    f(g_vk.dev, &ni);
-}
 static bool validating;  // the validation layer is on (validation_exit)
 static void create_instance(void) {
     Uint32 n_sdl = 0;
@@ -237,6 +223,20 @@ static void create_instance(void) {
 static bool has_ext(VkExtensionProperties *e, uint32_t n, const char *name) {
     for (uint32_t i = 0; i < n; i++) if (!strcmp(e[i].extensionName, name)) return true;
     return false;
+}
+// (LARECOMP_RDOC_FRAME: a debug name on a Vulkan object - the game's shader addresses on modules, for RenderDoc)
+void vk_debug_name(uint64_t handle, VkObjectType type, const char *name) {
+    static int on = -1;
+    static PFN_vkSetDebugUtilsObjectNameEXT f;
+    if (on < 0) {
+        on = getenv("LARECOMP_RDOC_FRAME") != NULL;
+        if (on) f = (PFN_vkSetDebugUtilsObjectNameEXT)vkGetInstanceProcAddr(g_vk.inst, "vkSetDebugUtilsObjectNameEXT");
+        if (on && !f) { LOG("[rdoc] no vkSetDebugUtilsObjectNameEXT: objects unnamed\n"); on = 0; }
+    }
+    if (!on || !handle) return;
+    VkDebugUtilsObjectNameInfoEXT ni = {.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT, .objectType = type,
+                                        .objectHandle = handle, .pObjectName = name};
+    f(g_vk.dev, &ni);
 }
 
 // Discrete GPU first, Vulkan 1.3 before 1.2 (LARECOMP_GPU=<index> picks one); needs Vulkan 1.2 and a queue that can

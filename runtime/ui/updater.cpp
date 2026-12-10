@@ -514,7 +514,7 @@ bool updater_validate_windows_extracted_dir(const std::string &dir, std::string 
     static const char *const k_required[] = {
         "SMO-Recomp.exe",
         "SMO-Recomp-updater.exe",
-        "za-default.ini",
+        "smo-default.ini",
         "recomplauncher.json",
         "gamelib-src/gamelib_entry.c",
         "zaimport/zaimport.exe",
@@ -628,7 +628,7 @@ UpdaterInstallKind updater_detect_install_kind(std::string &out_target_path, std
     static const char *const k_markers[] = {
         "SMO-Recomp.exe",
         "SMO-Recomp-updater.exe",
-        "za-default.ini",
+        "smo-default.ini",
         "recomplauncher.json",
         "gamelib-src/gamelib_entry.c",
     };
@@ -783,7 +783,7 @@ static void cleanup_on_boot_locked(const std::string &data_root, const std::stri
 
         auto critical_files_ok = [&]() -> bool {
             static const char *const k_crit[] = {
-                "SMO-Recomp.exe", "za-default.ini", "recomplauncher.json",
+                "SMO-Recomp.exe", "smo-default.ini", "recomplauncher.json",
                 "gamelib-src/gamelib_entry.c", "zaimport/zaimport.exe",
                 "zig/zig.exe", "lasgen/lasgen.exe",
             };

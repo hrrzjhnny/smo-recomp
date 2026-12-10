@@ -1,133 +1,93 @@
-# Contributing to PokeV-Recomp
+# Contributing to SMO-Recomp
 
-Thanks for wanting to help! Bug reports, randomizer logic fixes, testing on different hardware and code
-contributions are all welcome.
-
-> [!NOTE]
-> This project is developed mostly with AI (see the README). Contributions written by hand, with AI assistance or
-> anything in between are equally welcome - what matters is that a change works, is tested, and follows the rules
-> below.
+Bug reports, testing on different hardware and code contributions are all welcome.
 
 ## The one hard rule: no Nintendo files
 
 Nothing owned by Nintendo may ever be committed or attached to an issue or pull request:
 
-- no copies of the game in any form
-- no extracted game files (`extracted/`), no generated code (`generated/`), no fonts (`.bfttf` / Switch `.ttf`)
-- no game assets of any kind: textures, models, music, text, level files - also not "just one file for testing"
-- no randomizer seed folders (`rando/`) - they contain modified game files; share the **seed ID** instead
+- no copies of the game in any form, and no keys
+- no extracted game files (`extracted/`), no generated code (`gen/`, `generated/`), no fonts (`.bfttf` / Switch `.ttf`)
+- no game assets of any kind: textures, models, music, text or level files, not even "just one file for testing"
+- no save files
 
-Pull requests that include Nintendo files can't be merged. Screenshots and short clips of the game in bug reports are fine.
+Pull requests that include Nintendo files can't be merged. Screenshots and short clips of the game in bug reports are
+fine.
 
 ## Reporting bugs
 
-Report bugs as a [GitHub issue](https://github.com/didslima/PokeV-Recomp/issues). Please include:
+Report bugs as a [GitHub issue](https://github.com/hrrzjhnny/smo-recomp/issues). Please include:
 
-- your platform (macOS / Windows / Linux), hardware (CPU, GPU) and window size / aspect ratio
-- what you did, what happened, and what you expected
-- for randomizer problems: the **seed ID** (Randomizer tab, Copy button), the settings, and where you got stuck
-  (area / room, which items you had). A seed ID reproduces the exact seed on the same LAS Recomp version.
+- your platform (Windows / Linux), hardware (CPU, GPU) and window size / aspect ratio
+- what you did, what happened, and what you expected (which kingdom, and what was on screen)
 - a screenshot or short clip if it's visual
-- the log: `lasrecomp.log` in the data folder (see "Where files live" in the README), always the latest run - or if
-  the problem was in an earlier run, that run's `lasrecomp-backup-*.log` (by date modified)
+- the log: `lasrecomp.log` next to the program (Linux: in `~/.local/share/smo-recomp`), always the latest run. If the
+  problem was in an earlier run, attach that run's `lasrecomp-backup-*.log` (by date modified).
 
 ## Which branch to work from
 
-Base your work on `main` (or the active development branch in [the branch list](https://github.com/didslima/PokeV-Recomp/branches))
-and open your pull request against `main`. Before you start, and again before opening the pull request, check open
-PRs and recent commits on `main` so your change doesn't duplicate work already in progress. Rebase onto `main` if it
-has moved since you branched.
+Development happens on `smo`. Base your work on it, open your pull request against it, and rebase if it has moved.
 
 ## Building
 
-See [README.md](README.md), [docs/BUILD-windows.md](docs/BUILD-windows.md), and [docs/linux.md](docs/linux.md).
-In short: set up your own game files (Pokémon Violet 4.0.0) on the start screen, `make gen` once to recompile the game
-code from them, then `make -j10`.
+See [README.md](README.md), [docs/BUILD-windows.md](docs/BUILD-windows.md) and [docs/linux.md](docs/linux.md). In
+short: extract your own game files (Super Mario Odyssey 1.3.0), `make gen` once to recompile the game code from them,
+then `make -j`.
 
 ## Project layout
 
-- `tools/gen.py` - the recompiler: translates the game's executables into C (`generated/`, never committed).
-  `tools/patches.py` holds code patches applied during generation; every patch site checks the original instruction
-  word, so a wrong address fails loudly instead of silently.
-- `runtime/game_addresses/` - the game's addresses, one table per game version: `versions.h` lists the versions
-  by the main program's build ID (1.0.1 and 1.1.0 share one), `patches_<version>.h` holds the addresses used by the
-  patch generator (read by `tools/game_addresses.py`, part of the game-library identity) and `runtime_<version>.h`
-  the runtime-only ones (adding one does not invalidate generated code). Every version has the same names. The
-  generator and the runtime pick the table by build ID (unknown IDs are refused); runtime code reads an address as
-  `GA(NAME)`. Add a name to `*_v1_0_0.h`, then regenerate the others with `tools/version_map.py` (it maps code
-  addresses through identical functions and refuses anything it can't map). Guest memory layout constants and
-  object field offsets are separate. Instruction checks still guard patch sites.
-- `runtime/` - the host side:
-  - `kernel.c`, `loader.c`, `services/` - the Switch OS replacement
-  - `hle/` - replacements and features (door jumps, keysanity, pots / bushes, souls, warps, input, ...)
-  - `nvn/` - the graphics layer: command recording (`cmdbuf.c`), Metal (`renderer.m`, `metal.m`) and Vulkan
-    (`vulkan/`) backends, the shader translator (`maxwell/translate.c`)
-  - `ui/` - the ImGui overlay menu and the start screen
-- `tools/rando/` - randomizer tooling around LAS-Randomizer: the headless driver (`las_headless.py`), dungeon room
-  shuffle (`dungeon_gen.py`, `room_logic.py`), entrances, pots / bushes / digs, shop, souls, pets.
-- `third_party/LAS-Randomizer` - the vendored randomizer (MIT, with local changes marked "LAS Recomp" in comments).
+- `tools/gen.py`, `lifter.py`, `analyze.py`, `simd_c.py`, `flagfuse.py`, `regpromote.py`: the recompiler. It
+  translates the game's executables into C. `tools/smo_patches.py` holds Odyssey's code patches applied during
+  generation; each patch site checks the original instruction word, so a wrong address fails loudly.
+  Changing any generator source changes the game library's id (`GAMELIB_ID` in the Makefile), so every player
+  recompiles. Prefer runtime changes where you can.
+- `runtime/`: the host side.
+  - `kernel.c`, `loader.c`, `services/`: the Switch OS replacement.
+  - `hle/`: host-side replacements for game and SDK functions (`smo.c`: Odyssey-specific ones).
+  - `nvn/`: the graphics layer. The Vulkan backend (`vulkan/`), the shader translator (`maxwell/translate.c`) and
+    the render thread (`rqueue.c`).
+  - `ui/`: the start screen (`launcher.mm`), the F1 menu (`menu.mm`) and the updater.
+- `tools/dev/`: build, release, scripted-run and profiling scripts.
+- `tools/test_*.py`: unit tests (below).
+
+Some code inherited from LAS Recomp (*Link's Awakening*) is still in the tree: the address tables in
+`runtime/game_addresses/` and `tools/patches.py`. Odyssey doesn't use them.
 
 ## Testing your change
 
-- Build cleanly on your platform (`make -j10`). If you touch shared rendering code, say which backend you tested -
-  a Metal change usually needs a Vulkan counterpart and the other way round.
-- Test in game, and look at the result: a fix isn't verified until you've seen it work.
-- Scripted test runs: `tools/shot.sh <frame> [seconds]` runs the game with `LARECOMP_*` environment hooks (scripted
-  input, warps, seeds, scratch saves via `tools/fresh_save.sh`) and saves a screenshot. Many debug hooks are
-  documented where they're defined - grep for `getenv("LARECOMP_`. Test runs use a scratch copy of the settings
-  file; give them a scratch save folder too (`LARECOMP_SAVE_DIR`) so your own saves stay untouched.
-- Randomizer changes: generate several seeds with different settings and check they complete (every location
-  reachable). For dungeon room shuffle, `tools/doorjump_test.sh <seed>` walks every mismatched doorway.
-- State that belongs to a seed must be reset when the player switches seeds in place: use an `RT_ON_RESET` hook
-  (see `runtime/hle.h`).
-- For an automated Vulkan validation run, set `LARECOMP_VK_VALIDATION_STOP=1`. This requires the Khronos validation
-  layer and its debug callback, and exits with a failure status on the first validation error. Warnings continue.
-  `LARECOMP_VK_VALIDATION=1` keeps the existing best-effort, log-only behavior.
-
-For address-table changes, run `python tools/test_game_addresses.py`. It checks native/Python agreement,
-patch-output fingerprints from the pre-refactor `beta_5` build, hook records, that every version has the same names
-and uncentralized addresses without game files. With `--game v1_0_0=<folder> --game v1_0_1=<folder>` (your extracted
-game files) it also checks every patch and hook instruction and the randomizer's patch sites on each version, and
-that the committed tables match `tools/version_map.py`'s output. For full generation equivalence, generate from the same player-provided `exefs/main` and `exefs/sdk`
-with both revisions, then run `python tools/test_game_addresses.py --compare-generated /path/to/before /path/to/after`.
-The comparison checks every generated C file byte-for-byte.
+- Build cleanly (`make -j`).
+- Test in game, and look at the result: a fix isn't verified until you've seen it work. Scripted runs replay recorded
+  input (`LARECOMP_RECORD_INPUT=<file>`, then `LARECOMP_INPUT=@<file>`). Give them a scratch save folder
+  (`LARECOMP_SAVE_DIR`) so your own saves stay untouched. Many debug switches are documented where they are defined:
+  grep for `getenv("LARECOMP_`.
+- State that must be cleared when the game reboots in place ("Title screen") goes in an `RT_ON_RESET` hook (see
+  `runtime/hle.h`).
+- For an automated Vulkan validation run, set `LARECOMP_VK_VALIDATION_STOP=1`. It needs the Khronos validation layer
+  and exits with a failure status on the first validation error.
 
 ## Tests
 
-`python tools/test_save.py` exercises the production save handlers against temporary files, without game data.
+The unit tests need no game files. `.github/workflows/ci.yml` lists the ones CI runs. Run them with a native Python
+3.12 and `clang` / `clang++` on PATH (`CC` / `CXX` override them), for example:
 
-Game identity and data folder (no game files; scratch folders only):
-`python tools/test_game_identity.py` checks that only Pokémon Violet 4.0.0 is set up and compiled (other games'
-builds refused by name), with `CC` and `CXX`. On Linux, `DEPS=<prefix with SDL3> python tools/test_data_dir.py`
-checks the data folder (`$XDG_DATA_HOME/pokev-recomp`, `~/.local/share/pokev-recomp`) and that other recomps'
-folders and game files are never touched, like `tools/test_delete_guard.py`. In the release build image, after
-`tools/za/dist-linux.sh` built the dependencies:
+    python tools/test_save.py            # save handlers against temporary files
+    python tools/test_game_identity.py   # only Super Mario Odyssey 1.3.0 is set up and compiled
+    python tools/test_settings.py        # settings parser and defaults
+    python tools/test_build_cache.py     # game-code build cache and scheduler
 
-    podman build -t pokev-linux-build -f tools/linux/Containerfile tools/linux
-    podman run --rm -v "$PWD:/src:Z" -w /src pokev-linux-build bash -c \
-      'DEPS=/src/build/linux/x86_64/deps python3.12 tools/test_data_dir.py && python3.12 tools/test_game_identity.py'
-
-Build-cache regression tests use synthetic inputs and the production scheduler:
-`python tools/test_build_cache.py` and `python tools/test_gamebuild_resume.py`.
-On Windows, also run `python tools/test_windows_processes.py` to check independent
-helper process trees, descendant cleanup and crash exit codes. `CC` / `CXX` select
-the native compiler (defaults: `clang` / `clang++`). For a release smoke test,
-cancel a real game-code build after some objects finish, resume it, inspect the
-reused/compiled counts in the log, and launch the resulting game library.
+On Windows, also run `python tools/test_windows_processes.py`. On Linux,
+`DEPS=<prefix with SDL3> python tools/test_data_dir.py` checks the data folder.
 
 ## Code style
 
 - Match the surrounding code: its naming, structure and comment density. Comments explain *why* (what the game does,
-  what an address is, which seed or bug showed the problem), not what the next line does.
-- Keep randomizer and game-facing text in the game's own style: pickup messages go through the game's message box,
-  not custom pop-ups; settings get short labels, not paragraphs.
-- New randomizer options must keep older seed IDs loading (see the seed ID notes in `runtime/ui/rando_tab.mm`).
+  what an address is, which bug showed the problem), not what the next line does.
+- Settings get short labels, not paragraphs.
 
 ## Pull requests
 
-- Target the current development branch (see "Which branch to work from"), not `main`.
-- Keep each pull request focused on one change; small is easier to review.
-- Describe what changed, why, and how you tested it (platform, seeds, screenshots).
+- Keep each pull request focused on one change.
+- Describe what changed, why, and how you tested it (platform, screenshots).
 - Don't include personal paths or information in code, comments or commit messages.
 
 ## License

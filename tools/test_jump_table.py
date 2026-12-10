@@ -173,7 +173,7 @@ for fn in (Fn(filler=3), Fn(filler=15), Fn(filler=3, guard=False), Fn(filler=20,
     check('scan unchanged by the wide search where it was not needed (guard %d back)' % fn.guard_dist, ra == rb)
 
 # 8. the real files, if present: the four tables resolve to their targets
-exefs = os.environ.get('LARECOMP_TEST_EXEFS') or os.path.expanduser('~/.local/share/pokev-recomp/extracted/exefs')
+exefs = os.environ.get('LARECOMP_TEST_EXEFS') or os.path.expanduser('~/.local/share/smo-recomp/extracted/exefs')
 # (module, base, function start, end, br, distinct targets, guard distance): the byte tables have 12, 12, 10 and 20 entries
 # (the last maps them onto 5 cases), their guards 23, 23, 28 and 24 instructions before the br
 SITES = [('main', 0x7000000000, 0x7001d1e6dc, 0x7001d1eb54, 0x7001d1e7a4, 12),

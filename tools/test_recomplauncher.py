@@ -15,20 +15,16 @@ def test_manifest_and_schema():
     manifest_path = ROOT / "recomplauncher.json"
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert data["format"] == 1
-    assert data["repo"] == "didslima/PokeV-Recomp"
+    assert data["repo"] == "hrrzjhnny/smo-recomp"
     assert data["$schema"] == "https://recomplauncher.com/schema/recomplauncher.json"
 
-    # Inputs: game (folder or nsp/xci requiring keys), optional update, optional dlc1/dlc2, shared switch.prod-keys
+    # Inputs: game (folder or nsp/xci requiring keys), optional update, shared switch.prod-keys (Odyssey: no DLC)
     inputs = {x["id"]: x for x in data["inputs"]}
-    assert set(inputs) == {"game", "update", "dlc1", "dlc2", "keys"}
+    assert set(inputs) == {"game", "update", "keys"}
     assert inputs["keys"]["role"] == "key"
     assert inputs["keys"]["shared"] == "switch.prod-keys"
     assert inputs["update"]["role"] == "update"
     assert inputs["update"]["optional"] is True
-    for dlc_id in ("dlc1", "dlc2"):
-        assert inputs[dlc_id]["role"] == "dlc"
-        assert inputs[dlc_id]["optional"] is True
-        assert inputs[dlc_id]["formats"] == [{"type": "file", "extensions": ["nsp", "xci"], "requires": ["keys"]}]
     assert inputs["game"]["formats"][0] == {"type": "folder"}
     assert inputs["game"]["formats"][1]["requires"] == ["keys"]
 
@@ -36,17 +32,15 @@ def test_manifest_and_schema():
     assert "--prepare" in data["prepare"]["args"]
     assert "--game={input:game}" in data["prepare"]["args"]
     assert "--update={input:update}" in data["prepare"]["args"]
-    assert "--dlc={input:dlc1}" in data["prepare"]["args"]
-    assert "--dlc={input:dlc2}" in data["prepare"]["args"]
     assert "--keys={input:keys}" in data["prepare"]["args"]
     assert data["prepare"]["keeps_copy"] is True
     assert data["prepare"]["done"] == ["{data}/extracted/exefs/main"]
     assert data["start"]["args"] == ["--play"]
-    # Windows ZIP: PokeV-Recomp.exe next to the manifest. Linux: the launcher unpacks the AppImage into a plain
-    # folder (squashfs-root layout) and runs its AppRun, which forwards to usr/bin/PokeV-Recomp.
+    # Windows ZIP: SMO-Recomp.exe next to the manifest. Linux: the launcher unpacks the AppImage into a plain
+    # folder (squashfs-root layout) and runs its AppRun, which forwards to usr/bin/SMO-Recomp.
     for step in ("prepare", "start"):
-        assert data[step]["program"] == ["PokeV-Recomp.exe", "AppRun"], f"{step}.program"
-    assert data["saves"] == ["{data}/save/save_0"]
+        assert data[step]["program"] == ["SMO-Recomp.exe", "AppRun"], f"{step}.program"
+    assert data["saves"] == ["{data}/save/smo/save_0"]
 
     # External jsonschema validation against the official RecompLauncher schema
     # (pinned to elripalda/RecompLauncher@7d8bc7a59d472402ada20e2fff2fbbf806e10797).
@@ -70,7 +64,7 @@ def test_manifest_and_schema():
 
 def test_settings_match_za_default_and_settings_c():
     data = json.loads((ROOT / "recomplauncher.json").read_text(encoding="utf-8"))
-    ini_lines = (ROOT / "tools/za/za-default.ini").read_text(encoding="utf-8").splitlines()
+    ini_lines = (ROOT / "tools/smo-default.ini").read_text(encoding="utf-8").splitlines()
     ini_kv = {}
     for line in ini_lines:
         line = line.strip()
@@ -79,7 +73,7 @@ def test_settings_match_za_default_and_settings_c():
         k, v = [x.strip() for x in line.split("=", 1)]
         ini_kv[k] = v
 
-    assert data["config"][0]["new"] == ini_kv, "config[0].new must match tools/za/za-default.ini"
+    assert data["config"][0]["new"] == ini_kv, "config[0].new must match tools/smo-default.ini"
 
     settings_c = (ROOT / "runtime/settings.c").read_text(encoding="utf-8")
     for s in data["settings"]:
@@ -91,15 +85,15 @@ def test_settings_match_za_default_and_settings_c():
 
 
 def test_packaging_and_readme():
-    dist_win = (ROOT / "tools/za/dist.sh").read_text(encoding="utf-8")
-    dist_linux = (ROOT / "tools/za/dist-linux.sh").read_text(encoding="utf-8")
+    dist_win = (ROOT / "tools/dev/dist.sh").read_text(encoding="utf-8")
+    dist_linux = (ROOT / "tools/dev/dist-linux.sh").read_text(encoding="utf-8")
     apprun = (ROOT / "tools/linux/AppRun").read_text(encoding="utf-8")
     assert "recomplauncher.json" in dist_win
     assert '"$APPDIR/recomplauncher.json"' in dist_linux
     assert '"$@"' in apprun
-    assert 'usr/bin/PokeV-Recomp' in apprun
+    assert 'usr/bin/SMO-Recomp' in apprun
     assert 'cp tools/linux/AppRun "$APPDIR/"' in dist_linux
-    assert 'cp $B/PokeV-Recomp.exe $B/PokeV-Recomp.dll.a "$D/"' in dist_win
+    assert 'cp $B/SMO-Recomp.exe $B/SMO-Recomp.dll.a "$D/"' in dist_win
 
     for readme in ("README.md", "README.pt-BR.md"):
         text = (ROOT / readme).read_text(encoding="utf-8")
@@ -182,7 +176,7 @@ int main(void) {
     else rl_unsetenv("RECOMPLAUNCHER_DATA");
 
     char *argv[] = {
-        "PokeV-Recomp", "--prepare", "--game=/a/game.nsp", "--update", "/a/upd.nsp",
+        "SMO-Recomp", "--prepare", "--game=/a/game.nsp", "--update", "/a/upd.nsp",
         "--dlc=/a/dlc1.nsp", "--dlc", "/a/dlc2.nsp", "--keys=/a/prod.keys"
     };
     int argc = 9;
@@ -255,23 +249,23 @@ static int parse_dlcs(int ac, const char **av, int *out_count) {
 
 int main(void) {
     int n = -1;
-    const char *omitted[] = {"PokeV-Recomp", "--prepare", "--game=/g.nsp"};
+    const char *omitted[] = {"SMO-Recomp", "--prepare", "--game=/g.nsp"};
     assert(parse_dlcs(3, omitted, &n) == 0 && n == 0);
 
-    const char *one[] = {"PokeV-Recomp", "--dlc=/d1.nsp"};
+    const char *one[] = {"SMO-Recomp", "--dlc=/d1.nsp"};
     assert(parse_dlcs(2, one, &n) == 0 && n == 1);
 
-    const char *missing_val[] = {"PokeV-Recomp", "--dlc"};
+    const char *missing_val[] = {"SMO-Recomp", "--dlc"};
     assert(parse_dlcs(2, missing_val, &n) == 1);
 
-    const char *empty_eq[] = {"PokeV-Recomp", "--dlc="};
+    const char *empty_eq[] = {"SMO-Recomp", "--dlc="};
     assert(parse_dlcs(2, empty_eq, &n) == 1);
 
-    const char *empty_arg[] = {"PokeV-Recomp", "--dlc", ""};
+    const char *empty_arg[] = {"SMO-Recomp", "--dlc", ""};
     assert(parse_dlcs(3, empty_arg, &n) == 1);
 
     const char *overflow[35];
-    overflow[0] = "PokeV-Recomp";
+    overflow[0] = "SMO-Recomp";
     for (int i = 1; i <= 33; i++) overflow[i] = "--dlc=/d.nsp";
     assert(parse_dlcs(34, overflow, &n) == 1);
     printf("dlc edge checks passed\n");

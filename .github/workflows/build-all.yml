@@ -1,4 +1,4 @@
-name: Build PokeV-Recomp (Windows & Linux)
+name: Build SMO-Recomp (Windows & Linux)
 
 on:
   push:
@@ -101,7 +101,7 @@ jobs:
           path: |
             build/zig-dl
             build/xess-dl
-          key: win-sdk-dl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/fetch_zig.sh', 'tools/za/dist.sh') }}
+          key: win-sdk-dl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/fetch_zig.sh', 'tools/dev/dist.sh') }}
 
       - name: Configure ccache
         id: ccache-config
@@ -146,16 +146,16 @@ jobs:
           export PATH="$CLEAN_PATH"
           ccache -z
           export ZIP=1
-          bash tools/za/dist.sh
+          bash tools/dev/dist.sh
           ccache -s
 
       - name: Rename Output Zip
         shell: pwsh
         run: |
-          if (Test-Path "build/dist-za/PokeV-Recomp-windows.zip") {
-            Move-Item -Force "build/dist-za/PokeV-Recomp-windows.zip" "build/dist-za/PokeV-Recomp-windows-x64.zip"
+          if (Test-Path "build/dist-za/SMO-Recomp-windows.zip") {
+            Move-Item -Force "build/dist-za/SMO-Recomp-windows.zip" "build/dist-za/SMO-Recomp-windows-x64.zip"
           } elseif (Test-Path "build/dist-za/ZA-Recomp-windows.zip") {
-            Move-Item -Force "build/dist-za/ZA-Recomp-windows.zip" "build/dist-za/PokeV-Recomp-windows-x64.zip"
+            Move-Item -Force "build/dist-za/ZA-Recomp-windows.zip" "build/dist-za/SMO-Recomp-windows-x64.zip"
           }
 
       - name: Validate Windows ZIP & RecompLauncher CLI Smoke Tests
@@ -179,41 +179,41 @@ jobs:
           import zipfile
           import jsonschema
 
-          zip_path = Path("build/dist-za/PokeV-Recomp-windows-x64.zip")
+          zip_path = Path("build/dist-za/SMO-Recomp-windows-x64.zip")
           assert zip_path.is_file(), f"Missing {zip_path}"
 
           with zipfile.ZipFile(zip_path, "r") as zf:
               names = set(zf.namelist())
               required = [
-                  "PokeV-Recomp/PokeV-Recomp.exe",
-                  "PokeV-Recomp/PokeV-Recomp-updater.exe",
-                  "PokeV-Recomp/recomplauncher.json",
-                  "PokeV-Recomp/zaimport/zaimport.exe",
-                  "PokeV-Recomp/zig/zig.exe",
-                  "PokeV-Recomp/za-default.ini",
-                  "PokeV-Recomp/lasgen/lasgen.exe",
-                  "PokeV-Recomp/zaprompts/zaprompts.exe",
-                  "PokeV-Recomp/gamelib-src/gamelib_entry.c",
+                  "SMO-Recomp/SMO-Recomp.exe",
+                  "SMO-Recomp/SMO-Recomp-updater.exe",
+                  "SMO-Recomp/recomplauncher.json",
+                  "SMO-Recomp/zaimport/zaimport.exe",
+                  "SMO-Recomp/zig/zig.exe",
+                  "SMO-Recomp/smo-default.ini",
+                  "SMO-Recomp/lasgen/lasgen.exe",
+                  "SMO-Recomp/zaprompts/zaprompts.exe",
+                  "SMO-Recomp/gamelib-src/gamelib_entry.c",
               ]
               for req in required:
                   assert req in names, f"Missing required ZIP entry: {req}"
 
-              dlls = [n for n in names if n.startswith("PokeV-Recomp/") and n.lower().endswith(".dll")]
-              assert len(dlls) > 0, "Expected bundled DLLs in PokeV-Recomp/"
+              dlls = [n for n in names if n.startswith("SMO-Recomp/") and n.lower().endswith(".dll")]
+              assert len(dlls) > 0, "Expected bundled DLLs in SMO-Recomp/"
 
               forbidden_substrings = ("x264", "x265", "xvid", "postproc")
               for n in names:
                   low = n.lower()
                   assert not any(bad in low for bad in forbidden_substrings), f"Forbidden GPL library in ZIP: {n}"
-                  assert not low.startswith("pokev-recomp/recompdata/"), f"Unexpected recompdata/ in ZIP: {n}"
-                  assert low != "pokev-recomp/larecomp.ini", f"Unexpected larecomp.ini in ZIP: {n}"
+                  assert not low.startswith("smo-recomp/recompdata/"), f"Unexpected recompdata/ in ZIP: {n}"
+                  assert low != "smo-recomp/larecomp.ini", f"Unexpected larecomp.ini in ZIP: {n}"
 
               with tempfile.TemporaryDirectory() as tmp:
                   tmp_dir = Path(tmp)
                   extract_dir = tmp_dir / "unpacked"
                   zf.extractall(extract_dir)
-                  app_dir = extract_dir / "PokeV-Recomp"
-                  exe = app_dir / "PokeV-Recomp.exe"
+                  app_dir = extract_dir / "SMO-Recomp"
+                  exe = app_dir / "SMO-Recomp.exe"
                   assert exe.is_file()
 
                   # Check DLL resolution using only the unpacked ZIP folder + Windows System32.
@@ -252,9 +252,9 @@ jobs:
                   manifest = json.loads((app_dir / "recomplauncher.json").read_text(encoding="utf-8"))
                   schema = json.loads(Path(os.environ["RUNNER_TEMP"], "recomplauncher.schema.json").read_text(encoding="utf-8"))
                   jsonschema.validate(instance=manifest, schema=schema)
-                  assert manifest["repo"] == "didslima/PokeV-Recomp"
-                  assert manifest["prepare"]["program"][0] == "PokeV-Recomp.exe"
-                  assert manifest["start"]["program"][0] == "PokeV-Recomp.exe"
+                  assert manifest["repo"] == "hrrzjhnny/smo-recomp"
+                  assert manifest["prepare"]["program"][0] == "SMO-Recomp.exe"
+                  assert manifest["start"]["program"][0] == "SMO-Recomp.exe"
 
                   def clean_env(extra):
                       env = os.environ.copy()
@@ -277,7 +277,7 @@ jobs:
                       capture_output=True, text=True, timeout=30,
                   )
                   assert r1.returncode == 3, f"Expected exit 3, got {r1.returncode}\nstdout={r1.stdout}\nstderr={r1.stderr}"
-                  assert (data1 / "larecomp.ini").is_file(), "larecomp.ini not created from za-default.ini"
+                  assert (data1 / "larecomp.ini").is_file(), "larecomp.ini not created from smo-default.ini"
                   log1 = (data1 / "lasrecomp.log").read_text(encoding="utf-8", errors="replace") if (data1 / "lasrecomp.log").is_file() else r1.stderr
                   assert "LARECOMP_NO_LAUNCHER is set" in log1, f"Unexpected log1:\n{log1}"
 
@@ -341,11 +341,11 @@ jobs:
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PokeV-Recomp-windows-x64
-          path: build/dist-za/PokeV-Recomp-windows-x64.zip
+          name: SMO-Recomp-windows-x64
+          path: build/dist-za/SMO-Recomp-windows-x64.zip
           if-no-files-found: error
 
-  # The Linux AppImage (tools/za/dist-linux.sh in tools/linux/Containerfile's Ubuntu 22.04 image, as
+  # The Linux AppImage (tools/dev/dist-linux.sh in tools/linux/Containerfile's Ubuntu 22.04 image, as
   # linux-appimage.yml). Not tested on real hardware yet: the release below is published even when this job fails.
   linux:
     name: Linux x86_64 AppImage
@@ -361,7 +361,7 @@ jobs:
           path: |
             build/zig-dl
             build/linux/src
-          key: linux-appimage-dl-${{ runner.arch }}-${{ hashFiles('tools/fetch_zig.sh', 'tools/linux/build_deps.sh', 'tools/za/dist-linux.sh') }}
+          key: linux-appimage-dl-${{ runner.arch }}-${{ hashFiles('tools/fetch_zig.sh', 'tools/linux/build_deps.sh', 'tools/dev/dist-linux.sh') }}
 
       - name: Cache Linux AppImage Dependencies (Ubuntu 22.04)
         uses: actions/cache@v4
@@ -381,7 +381,7 @@ jobs:
             apt-get install -y --no-install-recommends dotnet-sdk-8.0 python3-venv
             git config --global --add safe.directory /src
             ln -sf "$(command -v python3.12)" /usr/local/bin/python
-            PYTHON=python3.12 tools/za/dist-linux.sh'
+            PYTHON=python3.12 tools/dev/dist-linux.sh'
 
       - name: Fix Build Directory Ownership
         if: always()
@@ -393,13 +393,13 @@ jobs:
       - name: Rename Output AppImage
         run: |
           f=$(ls build/dist/*.AppImage | head -n 1)
-          mv "$f" build/dist/PokeV-Recomp-linux-x86_64.AppImage
+          mv "$f" build/dist/SMO-Recomp-linux-x86_64.AppImage
 
       - name: Validate Linux AppDir Manifest & Entry Point
         run: |
           set -euo pipefail
           test -x build/linux/x86_64/za-AppDir/AppRun
-          test -x build/linux/x86_64/za-AppDir/usr/bin/PokeV-Recomp
+          test -x build/linux/x86_64/za-AppDir/usr/bin/SMO-Recomp
           test -s build/linux/x86_64/za-AppDir/recomplauncher.json
           SCHEMA_URL="https://raw.githubusercontent.com/elripalda/RecompLauncher/7d8bc7a59d472402ada20e2fff2fbbf806e10797/docs/recomplauncher.schema.json"
           curl -fsSL "$SCHEMA_URL" -o "$RUNNER_TEMP/recomplauncher.schema.json"
@@ -412,16 +412,16 @@ jobs:
           manifest = json.loads(Path("build/linux/x86_64/za-AppDir/recomplauncher.json").read_text(encoding="utf-8"))
           schema = json.loads(Path(os.environ["RECOMPLAUNCHER_SCHEMA"]).read_text(encoding="utf-8"))
           jsonschema.validate(instance=manifest, schema=schema)
-          assert manifest["prepare"]["program"] == ["PokeV-Recomp.exe", "AppRun"]
-          assert manifest["start"]["program"] == ["PokeV-Recomp.exe", "AppRun"]
+          assert manifest["prepare"]["program"] == ["SMO-Recomp.exe", "AppRun"]
+          assert manifest["start"]["program"] == ["SMO-Recomp.exe", "AppRun"]
           print("Linux AppDir recomplauncher.json and AppRun validated")
           '
 
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PokeV-Recomp-linux-x86_64
-          path: build/dist/PokeV-Recomp-linux-x86_64.AppImage
+          name: SMO-Recomp-linux-x86_64
+          path: build/dist/SMO-Recomp-linux-x86_64.AppImage
           if-no-files-found: error
 
   release:
@@ -440,13 +440,13 @@ jobs:
       - name: Download Windows Artifact
         uses: actions/download-artifact@v4
         with:
-          name: PokeV-Recomp-windows-x64
+          name: SMO-Recomp-windows-x64
           path: dist-release
 
       - name: Download Linux Artifact
         uses: actions/download-artifact@v4
         with:
-          name: PokeV-Recomp-linux-x86_64
+          name: SMO-Recomp-linux-x86_64
           path: dist-release
 
       - name: Verify Artifacts and Generate SHA256SUMS
@@ -454,10 +454,10 @@ jobs:
         run: |
           set -euo pipefail
           cd dist-release
-          test -s PokeV-Recomp-windows-x64.zip
-          test -s PokeV-Recomp-linux-x86_64.AppImage
+          test -s SMO-Recomp-windows-x64.zip
+          test -s SMO-Recomp-linux-x86_64.AppImage
           rm -f SHA256SUMS
-          sha256sum PokeV-Recomp-windows-x64.zip PokeV-Recomp-linux-x86_64.AppImage > SHA256SUMS
+          sha256sum SMO-Recomp-windows-x64.zip SMO-Recomp-linux-x86_64.AppImage > SHA256SUMS
           sha256sum -c SHA256SUMS
           cat SHA256SUMS
 
@@ -470,14 +470,14 @@ jobs:
             cp "$NOTES" release-body.md
           else
             cat > release-body.md <<EOF
-          ## PokeV-Recomp ${GITHUB_REF_NAME}
+          ## SMO-Recomp ${GITHUB_REF_NAME}
 
           Native PC port of **Pokémon Violet** (4.0.0) by static recompilation. Work in progress: see the README for
           the current status and the known issues.
 
           ### Files
-          - **Windows x64**: \`PokeV-Recomp-windows-x64.zip\`
-          - **Linux x86-64**: \`PokeV-Recomp-linux-x86_64.AppImage\`
+          - **Windows x64**: \`SMO-Recomp-windows-x64.zip\`
+          - **Linux x86-64**: \`SMO-Recomp-linux-x86_64.AppImage\`
           - **Checksums**: \`SHA256SUMS\`
 
           No game code or game files are included: you need your own copy of the game.
@@ -493,7 +493,7 @@ jobs:
             dist-release/*.zip
             dist-release/*.AppImage
             dist-release/SHA256SUMS
-          name: "PokeV-Recomp ${{ github.ref_name }}"
+          name: "SMO-Recomp ${{ github.ref_name }}"
           body_path: release-body.md
           draft: false
           prerelease: ${{ contains(github.ref_name, '-') }}

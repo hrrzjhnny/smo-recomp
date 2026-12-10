@@ -228,9 +228,9 @@ jobs:
         if: matrix.platform == 'linux'
         run: |
           if [ "${{ steps.linux-deps-cache.outputs.cache-hit }}" = "true" ]; then
-            PKGCHECK=0 bash tools/za/build-linux.sh
+            PKGCHECK=0 bash tools/dev/build-linux.sh
           else
-            bash tools/za/build-linux.sh
+            bash tools/dev/build-linux.sh
           fi
 
       - name: Build Windows Executable
@@ -241,13 +241,13 @@ jobs:
           CLEAN_PATH=$(echo "$PATH" | tr ':' '\n' | grep -v -i "Program Files/LLVM" | grep -v -i "Windows Kits" | tr '\n' ':')
           export PATH="$CLEAN_PATH"
           bash tools/build_deps_windows.sh
-          make -j"$(nproc)" B=build/win DEPS="$PWD/build/deps-win" RELEASE=1 build/win/PokeV-Recomp.exe build/win/PokeV-Recomp-updater.exe
-          ! nm build/win/PokeV-Recomp.exe | grep -q ' f_70'
+          make -j"$(nproc)" APP=SMO-Recomp B=build/win DEPS="$PWD/build/deps-win" RELEASE=1 build/win/SMO-Recomp.exe build/win/SMO-Recomp-updater.exe
+          ! nm build/win/SMO-Recomp.exe | grep -q ' f_70'
 
       - name: Build macOS Executable
         if: matrix.platform == 'macos'
         run: |
-          make -j"$(sysctl -n hw.ncpu)" B=build/mac build/mac/PokeV-Recomp
+          make -j"$(sysctl -n hw.ncpu)" APP=SMO-Recomp B=build/mac build/mac/SMO-Recomp
 
       - name: Report ccache Statistics
         shell: bash
@@ -274,30 +274,22 @@ jobs:
             tools/test_delete_guard.py
             tools/test_dynres.py
             tools/test_fence_sequence.py
-            tools/test_field_regions.py
             tools/test_flagfuse.py
             tools/test_gamebuild_resume.py
             tools/test_game_identity.py
             tools/test_kernel_spin.py
             tools/test_movie_box.py
             tools/test_objmv_cbuf.py
-            tools/test_pace.py
             tools/test_recomplauncher.py
             tools/test_regpromote.py
             tools/test_save.py
             tools/test_settings.py
-            tools/test_sw_water.py
             tools/test_updater.py
             tools/test_vulkan_overlap.py
-            tools/test_widescreen_proj.py
-            tools/test_xbox_attack_prepare.py
           )
           if [ "${{ matrix.platform }}" = "linux" ]; then
             tests+=(
               tools/test_data_dir.py
-              tools/test_issue22_fix.py
-              tools/test_sv_indoor_camera.py
-              tools/test_sv_timeline.py
             )
           fi
           if [ "${{ matrix.platform }}" != "macos" ]; then
@@ -358,7 +350,7 @@ jobs:
           "$SPY" -m pip install -q jsonschema
           RECOMPLAUNCHER_SCHEMA="$RUNNER_TEMP/recomplauncher.schema.json" REQUIRE_RECOMPLAUNCHER_SCHEMA=1 "$SPY" tools/test_recomplauncher.py
 
-      # The generator's own packages (pinned as in the Makefile / tools/za scripts) in a venv of their own: the jump-table
+      # The generator's own packages (pinned as in the Makefile / tools/dev scripts) in a venv of their own: the jump-table
       # test imports tools/gen.py, and it fails (never skips) without them.
       - name: Generator Tests (jump tables)
         shell: bash

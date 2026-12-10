@@ -29,7 +29,7 @@ __pycache__/
 /tools/hdtools/
 # Claude Code: machine-specific notes
 CLAUDE.local.md
-# Intel XeSS SDK runtime binaries & samples (fetched automatically by tools/za/dist.sh)
+# Intel XeSS SDK runtime binaries & samples (fetched automatically by tools/dev/dist.sh)
 third_party/xess/bin/
 third_party/xess/samples/
 third_party/xess/doc/

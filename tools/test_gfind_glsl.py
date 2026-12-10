@@ -8,7 +8,7 @@ Vulkan GLSL, checks that gfind() takes a uint64_t and that no `ulong` is left an
 with shaderc as the runtime does (runtime/nvn/vulkan/shaders.c: compute, Vulkan 1.3 and 1.2, no optimization), and
 validates the SPIR-V with spirv-val when it is installed.
 
-shaderc: build/linux/x86_64/deps (tools/za/build-linux.sh), SHADERC_PREFIX=<prefix>, or the system's (pkg-config);
+shaderc: build/linux/x86_64/deps (tools/dev/build-linux.sh), SHADERC_PREFIX=<prefix>, or the system's (pkg-config);
 without it the compile step is skipped and says so (REQUIRE_SHADERC=1: a failure instead). This does not run the shaders
 on a GPU: the run-time behaviour (issue #27's reproduction) needs the game.
 usage: python3 tools/test_gfind_glsl.py"""

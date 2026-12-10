@@ -79,28 +79,12 @@ int plat_rename(const char *from, const char *to) {
     return rename(from, to);
 }
 #endif
-const char *rando_seed_dir(void) { return NULL; }
 bool romfs_layout(const char *p, RomfsLayout *l, char *why, size_t n) { abort(); }
-bool rando_romfs_override(const char *p, char *out, size_t n) { abort(); }
-void romfs_file_read_hook(const char *p) { abort(); }
-void enemy_random_filter(const char *p, uint64_t off, uint8_t *d, uint64_t n) {}
 void rt_fatal_msg(const char *fmt, ...) { abort(); }
 void rt_fatal_trace(void) { abort(); }
-void save_editor_file_read(const char *p, uint64_t a, int64_t o, int64_t n) {}
 void pace_hitch(const char *why) {}  // (runtime/nvn/pace.c: a save commit is a stall)
 static int notices;  // save-failed warnings shown (fs.c tells the player once per run)
 void plat_notice(const char *text) { notices++; }
-#include "../runtime/game_addresses.h"
-static uint8_t live_save[0x6000];
-static GameAddrs test_ga = {  // the 1.0.0 table, with the live save in host memory
-#define GA_ADDR(name, value) .name = UINT64_C(value),
-#include "../runtime/game_addresses/patches_v1_0_0.h"
-#include "../runtime/game_addresses/runtime_v1_0_0.h"
-#undef GA_ADDR
-};
-const GameAddrs *g_ga = &test_ga;
-__attribute__((constructor)) static void test_ga_init(void) { test_ga.LIVE_SAVE = (uintptr_t)live_save; }
-#include "../runtime/hle/flags_ext.c"
 Service *service_new(const char *name, ServiceHandler handler, void *state) {
     Service *s = calloc(1, sizeof *s); s->name = name; s->handler = handler; s->state = state; return s;
 }

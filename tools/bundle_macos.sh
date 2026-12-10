@@ -1,8 +1,7 @@
 #!/bin/bash
-# make app: build/PokeV Recomp.app from <exe> (default build/mac15/PokeV-Recomp). Contents/MacOS: the executable;
+# make app: build/SMO Recomp.app from <exe> (default build/mac15/SMO-Recomp). Contents/MacOS: the executable;
 # Contents/Frameworks: every non-system dylib it loads (SDL3, FFmpeg; from build/deps, else Homebrew), load
-# paths rewritten to @rpath; Contents/Resources: the icon, the seed generator helper (build/helper/rando-gen, when
-# built: runtime/ui/rando_tab.mm generator_cmd) and what the start screen builds the game code with on the player's
+# paths rewritten to @rpath; Contents/Resources: the icon, what the start screen builds the game code with on the player's
 # machine (runtime/gamebuild.c): the generator helper (build/helper/lasgen), the compiler (build/zig, tools/fetch_zig.sh)
 # and the headers the code is compiled against (gamelib-src/). Ad-hoc signed. No game files, game code or fonts: the
 # app keeps those in ~/Library/Application Support/<bundle id> (runtime/paths.h).
@@ -10,8 +9,8 @@
 # lists them); without it the newest minimum found inside is used.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-EXE=${1:-build/mac15/PokeV-Recomp}
-APP="build/PokeV Recomp.app"
+EXE=${1:-build/mac15/SMO-Recomp}
+APP="build/SMO Recomp.app"
 DEPS=$PWD/build/deps
 BUNDLE_ID=$(sed -n 's/^#define RT_BUNDLE_ID "\(.*\)"/\1/p' runtime/paths.h)
 VERSION=$(sed -n 's/^#define LARECOMP_VERSION "\(.*\)"/\1/p' runtime/ui/launcher.mm)
@@ -21,7 +20,6 @@ case "$VERSION" in
     v*) VERSION="${VERSION#v}" ;;
     test-*) VERSION="0.0.1" ;;  # (a test build: a valid bundle version, below every release)
 esac
-HELPER=build/helper/rando-gen
 GEN_HELPER=build/helper/lasgen
 ZIG=build/zig
 [ -x "$EXE" ] || { echo "no $EXE"; exit 1; }
@@ -34,9 +32,8 @@ if nm "$EXE" | grep ' _f_70' >/dev/null; then echo "$EXE has game code linked in
 rm -rf "$APP"
 C="$APP/Contents"
 mkdir -p "$C/MacOS" "$C/Frameworks" "$C/Resources"
-cp "$EXE" "$C/MacOS/PokeV-Recomp"
-strip -S "$C/MacOS/PokeV-Recomp"  # (debug-map entries only: the symbols crash reports name functions by stay)
-if [ -x "$HELPER/rando-gen" ]; then cp -R "$HELPER" "$C/Resources/rando-gen"; else echo "note: no $HELPER (make rando-helper)"; fi
+cp "$EXE" "$C/MacOS/SMO-Recomp"
+strip -S "$C/MacOS/SMO-Recomp"  # (debug-map entries only: the symbols crash reports name functions by stay)
 cp -R "$GEN_HELPER" "$C/Resources/lasgen"
 cp -R "$ZIG" "$C/Resources/zig"
 mkdir "$C/Resources/gamelib-src"
@@ -62,7 +59,7 @@ find_dep() {  # dep as referenced by (the original of) $2 -> a real file
 }
 deps_of() { otool -L "$1" | tail -n +2 | awk '{print $1}' | grep -v "^$(otool -D "$1" | tail -n +2 | head -1)\$" || true; }
 origin() { local s; s="$(dirname "$1")/.$(basename "$1").src"; if [ -f "$s" ]; then cat "$s"; else echo "$1"; fi; }
-queue="$C/MacOS/PokeV-Recomp"
+queue="$C/MacOS/SMO-Recomp"
 copied=" "
 while [ -n "$queue" ]; do
     f=${queue%%|*}; [ "$queue" = "$f" ] && queue= || queue=${queue#*|}
@@ -83,8 +80,8 @@ while [ -n "$queue" ]; do
 done
 rm -f "$C/Frameworks"/.*.src
 rpaths() { otool -l "$1" | awk '/LC_RPATH/ {getline; getline; print $2}'; }
-for r in $(rpaths "$C/MacOS/PokeV-Recomp"); do install_name_tool -delete_rpath "$r" "$C/MacOS/PokeV-Recomp"; done
-install_name_tool -add_rpath "@executable_path/../Frameworks" "$C/MacOS/PokeV-Recomp"
+for r in $(rpaths "$C/MacOS/SMO-Recomp"); do install_name_tool -delete_rpath "$r" "$C/MacOS/SMO-Recomp"; done
+install_name_tool -add_rpath "@executable_path/../Frameworks" "$C/MacOS/SMO-Recomp"
 for f in "$C/Frameworks"/*.dylib; do  # (their own build rpaths, if any: point them at the bundle instead)
     for r in $(rpaths "$f"); do install_name_tool -delete_rpath "$r" "$f"; done
     install_name_tool -add_rpath "@loader_path" "$f" 2>/dev/null || true
@@ -113,10 +110,10 @@ cat > "$C/Info.plist" <<EOF
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleExecutable</key><string>PokeV-Recomp</string>
+    <key>CFBundleExecutable</key><string>SMO-Recomp</string>
     <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
-    <key>CFBundleName</key><string>PokeV Recomp</string>
-    <key>CFBundleDisplayName</key><string>PokeV Recomp</string>
+    <key>CFBundleName</key><string>SMO Recomp</string>
+    <key>CFBundleDisplayName</key><string>SMO Recomp</string>
     <key>CFBundleIconFile</key><string>icon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
@@ -133,7 +130,7 @@ printf 'APPL????' > "$C/PkgInfo"
 
 # ---- ad-hoc signature (Apple Silicon refuses to run unsigned code; the rewrites above invalidated the originals):
 # every Mach-O inside first, then the bundle
-while read -r f; do [ "$f" = "$C/MacOS/PokeV-Recomp" ] || codesign -f -s - "$f" 2>/dev/null; done < <(machos)
+while read -r f; do [ "$f" = "$C/MacOS/SMO-Recomp" ] || codesign -f -s - "$f" 2>/dev/null; done < <(machos)
 codesign -f -s - "$APP"
 codesign --verify --strict "$APP"
 if find "$APP" -name 'lasgame*' | grep . >/dev/null; then echo "game code inside $APP"; exit 1; fi

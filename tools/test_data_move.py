@@ -37,7 +37,7 @@ extra = {'macos': ['-framework', 'CoreFoundation'], 'linux': ['-pthread', '-ldl'
          'windows': ['-mconsole', '-D_FILE_OFFSET_BITS=64', '-D_POSIX_THREAD_SAFE_FUNCTIONS', '-D_CRT_RAND_S',
                      '-DWIN32_LEAN_AND_MEAN', '-DNOMINMAX', '-lwinmm', '-lgdi32', '-lole32', '-lshell32', '-lcomdlg32', '-luuid', '-ladvapi32']}[plat]
 NOTES = ('.lasrecomp_move_to', '.lasrecomp_move_from', '.lasrecomp_incomplete')
-ENTRIES = ('save', 'rando', 'larecomp.ini', 'fonts', 'cache', 'extracted')
+ENTRIES = ('save', 'larecomp.ini', 'fonts', 'cache', 'extracted')
 
 
 def populate(d: Path):
@@ -46,9 +46,7 @@ def populate(d: Path):
         p = d / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(bytes(rnd.getrandbits(8) for _ in range(n)) if n < 4096 else os.urandom(n))
-    put('save/slot0/zelda.sav', 300_000)
-    put('rando/My Seed/settings.json', 2_000)
-    put('rando/My Seed/save/slot0/zelda.sav', 300_000)
+    put('save/smo/save_0/File0.bin', 300_000)
     put('larecomp.ini', 1_500)
     put('fonts/nintendo_udsg-r_std_003.bfttf', 50_000)
     put('cache/shaders.bin', 3_000_000)
@@ -131,10 +129,10 @@ with tempfile.TemporaryDirectory() as directory:
     t = run('target', home / 'save')
     assert t['REFUSE'] == 'That folder is inside the data folder.', t
     t = run('target', S / 'misc')
-    assert Path(t['PATH']) == S / 'misc' / 'PokeV-Recomp' and not t['REFUSE'] and t['HAS_DATA'] == '0', t
+    assert Path(t['PATH']) == S / 'misc' / 'SMO-Recomp' and not t['REFUSE'] and t['HAS_DATA'] == '0', t
     t = run('target', S / 'empty')
     assert Path(t['PATH']) == S / 'empty' and not t['REFUSE'] and int(t['BYTES']) > 10_000_000, t
-    print('target: the folder itself when empty, a "PokeV-Recomp" folder in a full one; the data folder and folders '
+    print('target: the folder itself when empty, a "SMO-Recomp" folder in a full one; the data folder and folders '
           'in it refused')
 
     for links in (True, False):  # (same drive: hard links; LARECOMP_MOVE_NO_LINKS: copied as to another drive)

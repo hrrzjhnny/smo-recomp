@@ -1,5 +1,5 @@
 // Data folder isolation (runtime/paths.c): prints the data root the real rt_data_root_early / rt_paths_init pick, for
-// tools/test_data_dir.py, which runs it under scratch HOME / XDG_DATA_HOME values and checks that it is PokeV-Recomp's
+// tools/test_data_dir.py, which runs it under scratch HOME / XDG_DATA_HOME values and checks that it is SMO-Recomp's
 // own folder and that the other recomps' folders next to it (plarecomp/, zarecomp/, lasrecomp/) are never touched.
 //   test_data_dir early   -> rt_data_root_early's answer
 //   test_data_dir init    -> rt_paths_init, then rt_data_root() and the working directory

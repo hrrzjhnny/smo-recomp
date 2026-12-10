@@ -507,7 +507,7 @@ static const char *const input_names[] = {"A", "B", "X", "Y", "LSTICK", "RSTICK"
                                           "MINUS", "LEFT", "UP", "RIGHT", "DOWN"};
 
 // LARECOMP_RECORD_INPUT=<file>: what the player holds, frame by frame, written as LARECOMP_INPUT replays it - a battle
-// played once from a save, then played again by a test (tools/za/perf-win.sh IN=@<file>) as often as needed.
+// played once from a save, then played again by a test (tools/dev/perf-win.sh IN=@<file>) as often as needed.
 // Sticks in steps of 256 with a dead zone (a resting controller's drift would make an entry every frame).
 static FILE *rec_f;
 static uint64_t rec_start, rec_held;

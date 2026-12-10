@@ -637,12 +637,12 @@ void vk_textures_reset(void) {
 // ================================================================== HD texture packs
 // A game texture is known by hash_full of its bytes as the game wrote them (deterministic: the same texture has the
 // same name in every run). LARECOMP_TEX_DUMP=1 (or setting tex_dump) saves each 2D colour texture the game uploads, as
-// it decodes (BCn / ASTC through the GPU), to textures/dump/<hash>.png - feed those to an upscaler (tools/za/
+// it decodes (BCn / ASTC through the GPU), to textures/dump/<hash>.png - feed those to an upscaler (tools/dev/
 // upscale_textures.py) and put the results in textures/hd/<hash>.png: such a texture is then drawn from that image
 // instead (any size; RGBA8, mipmaps made here), the shaders told its size over the game's as for render targets at the
 // internal resolution (texel fetches and size queries stay in the game's units). Textures the game rewrites go back to
 // its own data. Setting tex_hd = 0 / LARECOMP_TEX_HD=0: packs off; F1 > Textures switches them while playing.
-// A pack texture can also be <hash>.dds (BC7 / BC1 / BC3 with its mip levels, as tools/za/hd_pack.py makes them):
+// A pack texture can also be <hash>.dds (BC7 / BC1 / BC3 with its mip levels, as tools/dev/upscale_textures.py makes them):
 // smaller in GPU memory and quicker to load than a PNG, and preferred when both are there.
 static int hd_on = -1, hd_dump = -1;
 typedef struct { uint64_t *h; int n; char dir[48]; } HdSet;  // sorted hashes of <dir>/*.png, *.dds

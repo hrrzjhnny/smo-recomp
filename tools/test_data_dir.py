@@ -1,5 +1,5 @@
-"""Data folder isolation (runtime/paths.c, Linux): PokeV-Recomp's data root is $XDG_DATA_HOME/pokev-recomp
-(~/.local/share/pokev-recomp), never another recomp's - v0.0.24 used PokeL-ARecomp's plarecomp/ and took Arceus's
+"""Data folder isolation (runtime/paths.c, Linux): SMO-Recomp's data root is $XDG_DATA_HOME/smo-recomp
+(~/.local/share/smo-recomp), never another recomp's - v0.0.24 used PokeL-ARecomp's plarecomp/ and took Arceus's
 extracted/ there for its own (issue #1). Builds tools/test_data_dir.c with the real paths.c and runs it under scratch
 HOME / XDG_DATA_HOME values next to fake plarecomp/, zarecomp/ and lasrecomp/ folders, which must stay byte for byte
 as they were. Scratch folders only: the player's own data is never read."""
@@ -79,11 +79,11 @@ with tempfile.TemporaryDirectory() as directory:
         assert r.returncode == 0, f'{mode}: exit {r.returncode}\n{r.stderr}'
         return r.stdout.split('\n')
 
-    want = share / 'pokev-recomp'
+    want = share / 'smo-recomp'
     assert run('early')[0] == str(want), run('early')
     # XDG_DATA_HOME, when absolute, is the parent; a relative one is ignored (the XDG spec)
     xdg = directory / 'xdg'
-    assert run('early', XDG_DATA_HOME=str(xdg))[0] == str(xdg / 'pokev-recomp')
+    assert run('early', XDG_DATA_HOME=str(xdg))[0] == str(xdg / 'smo-recomp')
     assert run('early', XDG_DATA_HOME='relative/dir')[0] == str(want)
 
     root, cwd = run('init')[:2]
@@ -95,10 +95,10 @@ with tempfile.TemporaryDirectory() as directory:
     # a second start uses the same folder
     assert run('init')[0] == str(want)
     after = snapshot(share)
-    after = {k: v for k, v in after.items() if k != 'pokev-recomp' and not k.startswith('pokev-recomp/')}
+    after = {k: v for k, v in after.items() if k != 'smo-recomp' and not k.startswith('smo-recomp/')}
     assert after == before, 'another recomp\'s data folder changed'
 
-    # Another app's game files are never deleted, whatever made them PokeV-Recomp's data root. Dev mode: started from
+    # Another app's game files are never deleted, whatever made them SMO-Recomp's data root. Dev mode: started from
     # inside plarecomp/ (it has extracted/), the data root is that folder - setting up would have wiped Arceus's files
     plarecomp = share / 'plarecomp'
     e = {k: v for k, v in os.environ.items() if k not in ('XDG_DATA_HOME', 'LARECOMP_DATA_ROOT', 'LARECOMP_DATA_HOME')}
@@ -110,7 +110,7 @@ with tempfile.TemporaryDirectory() as directory:
     pla_now = {k: v for k, v in snapshot(share).items() if k.startswith('plarecomp')}
     assert pla_now == {k: v for k, v in before.items() if k.startswith('plarecomp')}, 'plarecomp changed (dev mode)'
 
-    # In PokeV-Recomp's own data root: another app's files refused; Violet's own and unknown builds removed as before
+    # In SMO-Recomp's own data root: another app's files refused; Violet's own and unknown builds removed as before
     VIOLET_MAIN = b'NSO0' + bytes(0x3c) + bytes.fromhex('709bfd6611529864') + bytes(0x38)
     UNKNOWN_MAIN = b'NSO0' + bytes(0x3c) + bytes.fromhex('0123456789abcdef') + bytes(0x38)
     for main, foreign in ((ARCEUS_MAIN, True), (VIOLET_MAIN, False), (UNKNOWN_MAIN, False)):
@@ -123,5 +123,5 @@ with tempfile.TemporaryDirectory() as directory:
         assert (game / 'exefs/main').exists() == foreign and (game / 'romfs.bin').exists() == foreign
         if foreign:
             shutil.rmtree(game)  # (the test's own copy)
-    print('linux: data in ~/.local/share/pokev-recomp; plarecomp/, zarecomp/, lasrecomp/ untouched; another app\'s '
+    print('linux: data in ~/.local/share/smo-recomp; plarecomp/, zarecomp/, lasrecomp/ untouched; another app\'s '
           'game files never deleted (dev mode or own data root)')

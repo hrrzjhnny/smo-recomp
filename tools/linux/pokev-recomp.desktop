@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=PokeV Recomp
+Name=SMO Recomp
 Comment=Pokémon Violet & Scarlet, recompiled for PC (bring your own game files)
-Exec=PokeV-Recomp
-Icon=pokev-recomp
+Exec=SMO-Recomp
+Icon=smo-recomp
 Categories=Game;
 Terminal=false

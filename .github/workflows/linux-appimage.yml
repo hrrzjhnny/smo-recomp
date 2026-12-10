@@ -1,4 +1,4 @@
-# PokeV-Recomp's Linux AppImage (tools/za/dist-linux.sh) built in Ubuntu 22.04 - tools/linux/Containerfile's image, the
+# SMO-Recomp's Linux AppImage (tools/dev/dist-linux.sh) built in Ubuntu 22.04 - tools/linux/Containerfile's image, the
 # one LAS Recomp's AppImages use - so it runs on glibc 2.35+ distributions (Ubuntu 22.04+, Mint 21+, Debian 12, Fedora,
 # Arch...), not only on the builder's. Started by hand (Actions > Linux AppImage > Run workflow, once the file is on the
 # default branch) or by a push to ci/linux-appimage; the AppImage is the run's artifact. No game code or game files: the start screen builds them from the player's own dump.
@@ -27,13 +27,13 @@ jobs:
             git config --global --add safe.directory /src
             # (the Makefile shader steps call a bare python, as build-all.yml provides; the image only has python3)
             ln -sf "$(command -v python3.12)" /usr/local/bin/python
-            PYTHON=python3.12 tools/za/dist-linux.sh
+            PYTHON=python3.12 tools/dev/dist-linux.sh
             # the newest glibc symbol it needs: what the AppImage runs on
             find build/linux/x86_64/za-AppDir -type f \( -name "*.so*" -o -perm -u+x \) -exec objdump -T {} + 2>/dev/null |
                 grep -o "GLIBC_[0-9.]*" | sort -uV | tail -1 || true  # (objdump fails on the scripts: pipefail)'
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PokeV-Recomp-linux-x86_64
+          name: SMO-Recomp-linux-x86_64
           path: build/dist/*.AppImage
           if-no-files-found: error

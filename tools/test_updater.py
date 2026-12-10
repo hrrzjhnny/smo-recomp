@@ -164,15 +164,15 @@ int main() {
 
     // 3. JSON parsing + asset extraction + UTF-16 surrogates (Phase A + B)
     const char *latest_json = R"({
-      "url": "https://api.github.com/repos/didslima/PokeV-Recomp/releases/1",
-      "html_url": "https://github.com/didslima/PokeV-Recomp/releases/tag/v0.2.0",
+      "url": "https://api.github.com/repos/hrrzjhnny/smo-recomp/releases/1",
+      "html_url": "https://github.com/hrrzjhnny/smo-recomp/releases/tag/v0.2.0",
       "tag_name": "v0.2.0",
       "draft": false,
       "prerelease": false,
       "author": { "login": "didslima", "tag_name": "ignored_nested" },
       "assets": [
-        { "name": "PokeV-Recomp-windows-x64.zip", "size": 999, "browser_download_url": "https://github.com/x/win.zip" },
-        { "name": "PokeV-Recomp-linux-x86_64.AppImage", "size": 11, "browser_download_url": "https://github.com/x/lin.AppImage" },
+        { "name": "SMO-Recomp-windows-x64.zip", "size": 999, "browser_download_url": "https://github.com/x/win.zip" },
+        { "name": "SMO-Recomp-linux-x86_64.AppImage", "size": 11, "browser_download_url": "https://github.com/x/lin.AppImage" },
         { "name": "SHA256SUMS", "size": 120, "browser_download_url": "https://github.com/x/SHA256SUMS" }
       ],
       "body": "Rocket \uD83D\uDE80 Caf\u00e9 \"q\" \\ bad:\uD83Dx low:\uDE80\r\nend"
@@ -201,7 +201,7 @@ int main() {
     const char *rc_array_json = R"([
       {"tag_name":"v0.1.2-rc.1","draft":true,"prerelease":true,"html_url":"https://github.com/x/d"},
       {"tag_name":"v0.1.1-rc.1","draft":false,"prerelease":true,"html_url":"https://github.com/x/rc1","body":"RC 1",
-       "assets":[{"name":"PokeV-Recomp-linux-x86_64.AppImage","size":11,"browser_download_url":"https://github.com/x/rc1.AppImage"},
+       "assets":[{"name":"SMO-Recomp-linux-x86_64.AppImage","size":11,"browser_download_url":"https://github.com/x/rc1.AppImage"},
                  {"name":"SHA256SUMS","size":100,"browser_download_url":"https://github.com/x/SHA256SUMS"}]},
       {"tag_name":"v0.1.0","draft":false,"prerelease":false,"html_url":"https://github.com/x/010","body":"Stable"}
     ])";
@@ -248,11 +248,11 @@ int main() {
 
     // 6. SHA256SUMS parsing & file_sha256 (Phase B)
     std::string sums_sample =
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  PokeV-Recomp-windows-x64.zip\n" +
-        std::string(expected_hello_sha) + " *./PokeV-Recomp-linux-x86_64.AppImage\n";
-    assert(updater_parse_sha256sums(sums_sample, "PokeV-Recomp-linux-x86_64.AppImage") == expected_hello_sha);
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  SMO-Recomp-windows-x64.zip\n" +
+        std::string(expected_hello_sha) + " *./SMO-Recomp-linux-x86_64.AppImage\n";
+    assert(updater_parse_sha256sums(sums_sample, "SMO-Recomp-linux-x86_64.AppImage") == expected_hello_sha);
     assert(updater_parse_sha256sums(sums_sample, "missing.AppImage").empty());
-    assert(updater_parse_sha256sums("nothex  PokeV-Recomp-linux-x86_64.AppImage\n", "PokeV-Recomp-linux-x86_64.AppImage").empty());
+    assert(updater_parse_sha256sums("nothex  SMO-Recomp-linux-x86_64.AppImage\n", "SMO-Recomp-linux-x86_64.AppImage").empty());
 
     std::string hello_file = tmp_dir + "/hello.bin";
     write_bytes(hello_file, "hello world");
@@ -268,7 +268,7 @@ int main() {
 
     std::string spaced_dir = tmp_dir + "/My AppImage (v1) 'test'";
     fs::create_directories(spaced_dir);
-    std::string app_path = spaced_dir + "/PokeV-Recomp.AppImage";
+    std::string app_path = spaced_dir + "/SMO-Recomp.AppImage";
     write_bytes(app_path, "old-appimage");
     chmod(app_path.c_str(), 0751);
 
@@ -293,7 +293,7 @@ int main() {
     std::string new_app_src = tmp_dir + "/new_src.AppImage";
     write_bytes(new_app_src, "hello world");  // 11 bytes (matches latest_json size=11)
     std::string sums_src = tmp_dir + "/SRC_SHA256SUMS";
-    write_bytes(sums_src, std::string(expected_hello_sha) + "  PokeV-Recomp-linux-x86_64.AppImage\n");
+    write_bytes(sums_src, std::string(expected_hello_sha) + "  SMO-Recomp-linux-x86_64.AppImage\n");
 
     set_env("APPIMAGE", app_path.c_str());
     set_env("LARECOMP_UPDATE_HTTP_STATUS", "200");
@@ -316,24 +316,24 @@ int main() {
     // 8b. Corrupted checksum failure
     set_env("LARECOMP_UPDATE_MIN_FREE_BYTES", nullptr);
     std::string bad_sums = tmp_dir + "/BAD_SHA256SUMS";
-    write_bytes(bad_sums, "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff  PokeV-Recomp-linux-x86_64.AppImage\n");
+    write_bytes(bad_sums, "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff  SMO-Recomp-linux-x86_64.AppImage\n");
     set_env("LARECOMP_UPDATE_SHA256SUMS", bad_sums.c_str());
     updater_start_install();
     s = wait_install_done();
     assert(s.install_state == UPD_INST_FAILED);
     assert(read_bytes(app_path) == "old-appimage");
-    assert(!fs::exists(spaced_dir + "/.PokeV-Recomp.v0.2.0.part"));
+    assert(!fs::exists(spaced_dir + "/.SMO-Recomp.v0.2.0.part"));
 
     // 8c. Successful download, verify, stage & permission preservation
     set_env("LARECOMP_UPDATE_SHA256SUMS", sums_src.c_str());
     updater_start_install();
     s = wait_install_done();
     assert(s.install_state == UPD_INST_STAGED);
-    assert(fs::exists(spaced_dir + "/.PokeV-Recomp.staged"));
+    assert(fs::exists(spaced_dir + "/.SMO-Recomp.staged"));
     printf("ok   staged download, sha256 verification, low-disk & corrupt rejection\n");
 
     // 9. Atomic replacement, permissions, backup & rollback (Phase B)
-    std::string staged_file = spaced_dir + "/.PokeV-Recomp.staged";
+    std::string staged_file = spaced_dir + "/.SMO-Recomp.staged";
     std::string bak_file = app_path + ".bak";
     std::string apply_err;
     assert(updater_apply_staged_file(app_path, staged_file, bak_file, apply_err));
@@ -350,18 +350,18 @@ int main() {
     // Startup recovery test: missing target + existing .bak restores target, cleans .part, reads _updated.txt
     write_bytes(bak_file, "recovered-backup");
     unlink(app_path.c_str());
-    write_bytes(spaced_dir + "/.PokeV-Recomp.stale.part", "stale");
+    write_bytes(spaced_dir + "/.SMO-Recomp.stale.part", "stale");
     write_bytes(data_dir + "/cache/_updated.txt", "v0.2.0\n");
     updater_configure("v0.2.0", data_dir.c_str(), false, false);
     assert(read_bytes(app_path) == "recovered-backup");
     assert(!fs::exists(bak_file));
-    assert(!fs::exists(spaced_dir + "/.PokeV-Recomp.stale.part"));
+    assert(!fs::exists(spaced_dir + "/.SMO-Recomp.stale.part"));
     assert(updater_get_snapshot().updated_from_tag == "v0.2.0");
     printf("ok   atomic swap, 0751 perm preservation, rollback & boot recovery\n");
 
     // 10. Concurrent updater lockfile rejection (live other PID blocks; dead PID cleaned)
     {
-        std::string lock_file = spaced_dir + "/.PokeV-Recomp.update.lock";
+        std::string lock_file = spaced_dir + "/.SMO-Recomp.update.lock";
         write_bytes(lock_file, std::to_string((long)getppid()) + "\n");
         updater_configure("v0.1.0", data_dir.c_str(), false, false);
         updater_start_check(true);
@@ -401,9 +401,9 @@ int main() {
             "# Release v0.1.1\n\n"
             "## What's New\n"
             "- Added **auto-update** with `SHA-256` verification\n"
-            "- See [GitHub](https://github.com/didslima/PokeV-Recomp)\n\n"
+            "- See [GitHub](https://github.com/hrrzjhnny/smo-recomp)\n\n"
             "> Saves and mods remain untouched.\n\n"
-            "```\n./PokeV-Recomp.AppImage\n```\n";
+            "```\n./SMO-Recomp.AppImage\n```\n";
         auto blocks = updater_parse_markdown(md);
         assert(blocks.size() == 6);
         assert(blocks[0].kind == UPD_MD_HEADING1);
@@ -416,11 +416,11 @@ int main() {
         assert(blocks[3].kind == UPD_MD_BULLET);
         assert(blocks[3].spans[1].kind == UPD_SPAN_LINK);
         assert(blocks[3].spans[1].text == "GitHub");
-        assert(blocks[3].spans[1].url == "https://github.com/didslima/PokeV-Recomp");
+        assert(blocks[3].spans[1].url == "https://github.com/hrrzjhnny/smo-recomp");
         assert(blocks[4].kind == UPD_MD_QUOTE);
         assert(blocks[4].spans[0].text == "Saves and mods remain untouched.");
         assert(blocks[5].kind == UPD_MD_CODE);
-        assert(blocks[5].spans[0].text == "./PokeV-Recomp.AppImage");
+        assert(blocks[5].spans[0].text == "./SMO-Recomp.AppImage");
 
         // Verify prerelease channel flag in snapshot (cross-platform)
         set_env("LARECOMP_NO_UPDATE_CHECK", nullptr);
@@ -451,22 +451,22 @@ int main() {
 
         std::string rel, err;
         bool is_dir = false;
-        assert(updater_validate_zip_entry_path("PokeV-Recomp/PokeV-Recomp.exe", "PokeV-Recomp/", rel, is_dir, err));
-        assert(!is_dir && rel == "PokeV-Recomp.exe");
-        assert(updater_validate_zip_entry_path("PokeV-Recomp/zaimport/zaimport.exe", "PokeV-Recomp/", rel, is_dir, err));
+        assert(updater_validate_zip_entry_path("SMO-Recomp/SMO-Recomp.exe", "SMO-Recomp/", rel, is_dir, err));
+        assert(!is_dir && rel == "SMO-Recomp.exe");
+        assert(updater_validate_zip_entry_path("SMO-Recomp/zaimport/zaimport.exe", "SMO-Recomp/", rel, is_dir, err));
         assert(!is_dir && rel == "zaimport/zaimport.exe");
 
-        assert(!updater_validate_zip_entry_path("../evil.dll", "PokeV-Recomp/", rel, is_dir, err));
-        assert(!updater_validate_zip_entry_path("PokeV-Recomp/../../evil.dll", "PokeV-Recomp/", rel, is_dir, err));
-        assert(!updater_validate_zip_entry_path("/abs/evil.dll", "PokeV-Recomp/", rel, is_dir, err));
-        assert(!updater_validate_zip_entry_path("C:\\evil.dll", "PokeV-Recomp/", rel, is_dir, err));
-        assert(!updater_validate_zip_entry_path("PokeV-Recomp/CON.txt", "PokeV-Recomp/", rel, is_dir, err));
-        assert(!updater_validate_zip_entry_path("PokeV-Recomp/bad.txt ", "PokeV-Recomp/", rel, is_dir, err));
-        assert(!updater_validate_zip_entry_path("PokeV-Recomp/bad.", "PokeV-Recomp/", rel, is_dir, err));
-        assert(!updater_validate_zip_entry_path("PokeV-Recomp/larecomp.ini", "PokeV-Recomp/", rel, is_dir, err));
-        assert(!updater_validate_zip_entry_path("PokeV-Recomp/save/slot.bin", "PokeV-Recomp/", rel, is_dir, err));
-        assert(!updater_validate_zip_entry_path("PokeV-Recomp/extracted/exefs/main", "PokeV-Recomp/", rel, is_dir, err));
-        assert(!updater_validate_zip_entry_path("PokeV-Recomp/mods/m.txt", "PokeV-Recomp/", rel, is_dir, err));
+        assert(!updater_validate_zip_entry_path("../evil.dll", "SMO-Recomp/", rel, is_dir, err));
+        assert(!updater_validate_zip_entry_path("SMO-Recomp/../../evil.dll", "SMO-Recomp/", rel, is_dir, err));
+        assert(!updater_validate_zip_entry_path("/abs/evil.dll", "SMO-Recomp/", rel, is_dir, err));
+        assert(!updater_validate_zip_entry_path("C:\\evil.dll", "SMO-Recomp/", rel, is_dir, err));
+        assert(!updater_validate_zip_entry_path("SMO-Recomp/CON.txt", "SMO-Recomp/", rel, is_dir, err));
+        assert(!updater_validate_zip_entry_path("SMO-Recomp/bad.txt ", "SMO-Recomp/", rel, is_dir, err));
+        assert(!updater_validate_zip_entry_path("SMO-Recomp/bad.", "SMO-Recomp/", rel, is_dir, err));
+        assert(!updater_validate_zip_entry_path("SMO-Recomp/larecomp.ini", "SMO-Recomp/", rel, is_dir, err));
+        assert(!updater_validate_zip_entry_path("SMO-Recomp/save/slot.bin", "SMO-Recomp/", rel, is_dir, err));
+        assert(!updater_validate_zip_entry_path("SMO-Recomp/extracted/exefs/main", "SMO-Recomp/", rel, is_dir, err));
+        assert(!updater_validate_zip_entry_path("SMO-Recomp/mods/m.txt", "SMO-Recomp/", rel, is_dir, err));
 
         const char *zip_good = getenv("LARECOMP_TEST_ZIP_GOOD");
         const char *zip_slip = getenv("LARECOMP_TEST_ZIP_SLIP");
@@ -481,26 +481,26 @@ int main() {
         assert(zip_z64_ovf && zip_lfh_ovf && zip_bomb_agg);
 
         std::string ztmp = std::string(getenv("LARECOMP_TEST_TMPDIR")) + "/zextract";
-        WinZipExtractResult gres = updater_extract_zip_safe(zip_good, ztmp + "/good", "PokeV-Recomp/");
+        WinZipExtractResult gres = updater_extract_zip_safe(zip_good, ztmp + "/good", "SMO-Recomp/");
         assert(gres.ok);
         std::string verr;
         assert(updater_validate_windows_extracted_dir(ztmp + "/good", verr));
 
         // Unicode + non-ASCII + spaces + long path extraction (cross-platform)
         std::string uni_dest = std::string(getenv("LARECOMP_TEST_TMPDIR")) +
-                               "/Jo\xC3\xA3o Caf\xC3\xA9 \xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E Dir/PokeV-Recomp";
-        WinZipExtractResult ures = updater_extract_zip_safe(zip_good, uni_dest, "PokeV-Recomp/");
+                               "/Jo\xC3\xA3o Caf\xC3\xA9 \xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E Dir/SMO-Recomp";
+        WinZipExtractResult ures = updater_extract_zip_safe(zip_good, uni_dest, "SMO-Recomp/");
         assert(ures.ok);
         assert(updater_validate_windows_extracted_dir(uni_dest, verr));
 
-        assert(!updater_extract_zip_safe(zip_slip, ztmp + "/slip", "PokeV-Recomp/").ok);
-        assert(!updater_extract_zip_safe(zip_dup, ztmp + "/dup", "PokeV-Recomp/").ok);
-        assert(!updater_extract_zip_safe(zip_sym, ztmp + "/sym", "PokeV-Recomp/").ok);
-        assert(!updater_extract_zip_safe(zip_badcrc, ztmp + "/badcrc", "PokeV-Recomp/").ok);
-        assert(!updater_extract_zip_safe(zip_userdata, ztmp + "/userdata", "PokeV-Recomp/").ok);
-        assert(!updater_extract_zip_safe(zip_z64_ovf, ztmp + "/z64ovf", "PokeV-Recomp/").ok);
-        assert(!updater_extract_zip_safe(zip_lfh_ovf, ztmp + "/lfhovf", "PokeV-Recomp/").ok);
-        assert(!updater_extract_zip_safe(zip_bomb_agg, ztmp + "/bombagg", "PokeV-Recomp/").ok);
+        assert(!updater_extract_zip_safe(zip_slip, ztmp + "/slip", "SMO-Recomp/").ok);
+        assert(!updater_extract_zip_safe(zip_dup, ztmp + "/dup", "SMO-Recomp/").ok);
+        assert(!updater_extract_zip_safe(zip_sym, ztmp + "/sym", "SMO-Recomp/").ok);
+        assert(!updater_extract_zip_safe(zip_badcrc, ztmp + "/badcrc", "SMO-Recomp/").ok);
+        assert(!updater_extract_zip_safe(zip_userdata, ztmp + "/userdata", "SMO-Recomp/").ok);
+        assert(!updater_extract_zip_safe(zip_z64_ovf, ztmp + "/z64ovf", "SMO-Recomp/").ok);
+        assert(!updater_extract_zip_safe(zip_lfh_ovf, ztmp + "/lfhovf", "SMO-Recomp/").ok);
+        assert(!updater_extract_zip_safe(zip_bomb_agg, ztmp + "/bombagg", "SMO-Recomp/").ok);
         printf("ok   windows zip asset parsing, unicode/long paths, overflow, bomb, dup/symlink/crc & structure\n");
     }
 
@@ -535,10 +535,10 @@ int main() {
             return s;
         };
 
-        wbytes(win_dir + "\\PokeV-Recomp.exe", "old-exe");
-        wbytes(win_dir + "\\PokeV-Recomp-updater.exe", "old-upd");
+        wbytes(win_dir + "\\SMO-Recomp.exe", "old-exe");
+        wbytes(win_dir + "\\SMO-Recomp-updater.exe", "old-upd");
         wbytes(win_dir + "\\SDL3.dll", "old-sdl3");
-        wbytes(win_dir + "\\za-default.ini", "old-def");
+        wbytes(win_dir + "\\smo-default.ini", "old-def");
         wbytes(win_dir + "\\recomplauncher.json", "{}");
         wbytes(win_dir + "\\gamelib-src\\gamelib_entry.c", "// old");
         wbytes(win_dir + "\\zaimport\\zaimport.exe", "old-zai");
@@ -563,11 +563,11 @@ int main() {
         std::string zsha = updater_file_sha256(zip_good);
         std::string zsz = std::to_string((unsigned long long)fs::file_size(zip_good));
         std::string sums_f = tmp + "\\win_SHA256SUMS";
-        wbytes(sums_f, zsha + "  PokeV-Recomp-windows-x64.zip\n");
+        wbytes(sums_f, zsha + "  SMO-Recomp-windows-x64.zip\n");
 
         std::string win_json = std::string(R"({"tag_name":"v0.2.0","draft":false,"prerelease":false,)") +
             R"("html_url":"https://github.com/x/v020","body":"Win update",)" +
-            R"("assets":[{"name":"PokeV-Recomp-windows-x64.zip","size":)" + zsz +
+            R"("assets":[{"name":"SMO-Recomp-windows-x64.zip","size":)" + zsz +
             R"(,"browser_download_url":"https://github.com/x/win.zip"},)" +
             R"({"name":"SHA256SUMS","size":100,"browser_download_url":"https://github.com/x/SHA256SUMS"}]})";
 
@@ -588,7 +588,7 @@ int main() {
         assert(rbytes(win_dir + "\\larecomp.ini") == "user-setting=1\n");
 
         // Wrong SHA256 rejects install
-        wbytes(sums_f, std::string(64, '0') + "  PokeV-Recomp-windows-x64.zip\n");
+        wbytes(sums_f, std::string(64, '0') + "  SMO-Recomp-windows-x64.zip\n");
         updater_configure("v0.1.1", win_dir.c_str(), false, false);
         updater_start_check(true);
         wait_check_done();
@@ -597,7 +597,7 @@ int main() {
         assert(ws.install_state == UPD_INST_FAILED);
 
         // Low disk space rejects install
-        wbytes(sums_f, zsha + "  PokeV-Recomp-windows-x64.zip\n");
+        wbytes(sums_f, zsha + "  SMO-Recomp-windows-x64.zip\n");
         set_env("LARECOMP_UPDATE_MIN_FREE_BYTES", "1024");
         updater_start_install();
         ws = wait_install_done();
@@ -605,10 +605,10 @@ int main() {
         set_env("LARECOMP_UPDATE_MIN_FREE_BYTES", nullptr);
 
         // Interrupted update with .bak + marker flags external recovery_pending & blocks Play
-        fs::create_directories(win_dir + "\\.PokeV-Recomp.update.bak");
-        wbytes(win_dir + "\\.PokeV-Recomp.update.bak\\PokeV-Recomp.exe", "restored-exe");
-        wbytes(win_dir + "\\.PokeV-Recomp.update.bak\\SDL3.dll", "restored-sdl3");
-        wbytes(win_dir + "\\.PokeV-Recomp.update-in-progress", "v0.2.0");
+        fs::create_directories(win_dir + "\\.SMO-Recomp.update.bak");
+        wbytes(win_dir + "\\.SMO-Recomp.update.bak\\SMO-Recomp.exe", "restored-exe");
+        wbytes(win_dir + "\\.SMO-Recomp.update.bak\\SDL3.dll", "restored-sdl3");
+        wbytes(win_dir + "\\.SMO-Recomp.update-in-progress", "v0.2.0");
         updater_configure("v0.1.1", win_dir.c_str(), false, false);
         ws = updater_get_snapshot();
         assert(ws.recovery_pending == true);
@@ -616,22 +616,22 @@ int main() {
         assert(updater_is_recovery_blocked() == true);
         assert(ws.install_kind == UPD_INSTALL_UNSUPPORTED);
         // Must NOT have modified EXE/DLL in-process or deleted .bak
-        assert(rbytes(win_dir + "\\PokeV-Recomp.exe") == "old-exe");
-        assert(fs::exists(win_dir + "\\.PokeV-Recomp.update.bak"));
-        assert(fs::exists(win_dir + "\\.PokeV-Recomp.update-in-progress"));
+        assert(rbytes(win_dir + "\\SMO-Recomp.exe") == "old-exe");
+        assert(fs::exists(win_dir + "\\.SMO-Recomp.update.bak"));
+        assert(fs::exists(win_dir + "\\.SMO-Recomp.update-in-progress"));
 
         // Missing helper binary fails recovery launch cleanly and keeps Play blocked
-        fs::remove(win_dir + "\\PokeV-Recomp-updater.exe");
+        fs::remove(win_dir + "\\SMO-Recomp-updater.exe");
         assert(!updater_launch_windows_recovery_and_exit_ready());
         ws = updater_get_snapshot();
         assert(ws.recovery_blocked == true);
         assert(updater_is_recovery_blocked() == true);
         assert(ws.install_state == UPD_INST_FAILED);
-        assert(ws.install_error.find(".PokeV-Recomp.update.bak") != std::string::npos);
-        wbytes(win_dir + "\\PokeV-Recomp-updater.exe", "old-upd");
+        assert(ws.install_error.find(".SMO-Recomp.update.bak") != std::string::npos);
+        wbytes(win_dir + "\\SMO-Recomp-updater.exe", "old-upd");
 
         // Inconsistent markers: .update-in-progress without .bak AND missing critical file -> blocks Play
-        fs::remove_all(win_dir + "\\.PokeV-Recomp.update.bak");
+        fs::remove_all(win_dir + "\\.SMO-Recomp.update.bak");
         fs::remove(win_dir + "\\zig\\zig.exe");
         updater_configure("v0.1.1", win_dir.c_str(), false, false);
         ws = updater_get_snapshot();
@@ -639,7 +639,7 @@ int main() {
         assert(ws.recovery_blocked == true);
         assert(updater_is_recovery_blocked() == true);
         assert(ws.install_state == UPD_INST_FAILED);
-        assert(fs::exists(win_dir + "\\.PokeV-Recomp.update-in-progress"));
+        assert(fs::exists(win_dir + "\\.SMO-Recomp.update-in-progress"));
 
         // Inconsistent markers: .update-in-progress without .bak, all critical files intact -> cleans marker & unblocks
         wbytes(win_dir + "\\zig\\zig.exe", "old-zig");
@@ -648,23 +648,23 @@ int main() {
         assert(ws.recovery_pending == false);
         assert(ws.recovery_blocked == false);
         assert(updater_is_recovery_blocked() == false);
-        assert(!fs::exists(win_dir + "\\.PokeV-Recomp.update-in-progress"));
+        assert(!fs::exists(win_dir + "\\.SMO-Recomp.update-in-progress"));
         assert(!ws.update_notice.empty());
         assert(ws.install_kind == UPD_INSTALL_WINDOWS_ZIP);
 
         // Post-recovery notice marker surfaced and cleaned on next boot
-        wbytes(win_dir + "\\.PokeV-Recomp.update-notice.txt", "Restored cleanly");
+        wbytes(win_dir + "\\.SMO-Recomp.update-notice.txt", "Restored cleanly");
         updater_configure("v0.1.1", win_dir.c_str(), false, false);
         ws = updater_get_snapshot();
         assert(ws.update_notice == "Restored cleanly");
-        assert(!fs::exists(win_dir + "\\.PokeV-Recomp.update-notice.txt"));
+        assert(!fs::exists(win_dir + "\\.SMO-Recomp.update-notice.txt"));
 
         // Unicode Windows install & ZIP path test
         std::string uni_zip_path = tmp + "\\Jo\xC3\xA3o Caf\xC3\xA9 \xC3\x81rea\\release.zip";
         fs::create_directories(fs::u8path(tmp + "\\Jo\xC3\xA3o Caf\xC3\xA9 \xC3\x81rea"));
         fs::copy_file(fs::u8path(zip_good), fs::u8path(uni_zip_path), fs::copy_options::overwrite_existing);
         std::string uni_out = tmp + "\\Jo\xC3\xA3o Caf\xC3\xA9 \xC3\x81rea\\out";
-        WinZipExtractResult wuni = updater_extract_zip_safe(uni_zip_path, uni_out, "PokeV-Recomp/");
+        WinZipExtractResult wuni = updater_extract_zip_safe(uni_zip_path, uni_out, "SMO-Recomp/");
         assert(wuni.ok);
         std::string wverr;
         assert(updater_validate_windows_extracted_dir(uni_out, wverr));
@@ -687,10 +687,10 @@ def test_external_helper_e2e():
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp) / "Dir With Spaces & 'Quotes'"
         t.mkdir()
-        target = t / "PokeV-Recomp.AppImage"
-        staged = t / ".PokeV-Recomp.staged"
-        backup = t / "PokeV-Recomp.AppImage.bak"
-        lock = t / ".PokeV-Recomp.update.lock"
+        target = t / "SMO-Recomp.AppImage"
+        staged = t / ".SMO-Recomp.staged"
+        backup = t / "SMO-Recomp.AppImage.bak"
+        lock = t / ".SMO-Recomp.update.lock"
         note = t / "_updated.txt"
         ran_marker = t / "relaunched.txt"
 
@@ -722,7 +722,7 @@ def test_external_helper_e2e():
             'exec "$TGT" >/dev/null 2>&1'
         )
         p = subprocess.Popen(
-            ["/bin/sh", "-c", helper, "pokev-updater",
+            ["/bin/sh", "-c", helper, "smo-updater",
              str(dummy.pid), str(target), str(staged), str(backup), str(lock), str(note), "v0.2.0"]
         )
         dummy.wait(timeout=5)
@@ -745,7 +745,7 @@ def test_external_helper_e2e():
         stubborn = subprocess.Popen([str(target)])
         try:
             p2 = subprocess.run(
-                ["/bin/sh", "-c", helper, "pokev-updater",
+                ["/bin/sh", "-c", helper, "smo-updater",
                  str(stubborn.pid), str(target), str(staged), str(backup), str(lock), str(note), "v0.2.0", "4"],
                 timeout=5,
             )
@@ -766,19 +766,19 @@ def build_test_zips(tmp: Path) -> dict:
 
     zips = {}
     good = tmp / "good.zip"
-    long_rel = "PokeV-Recomp/docs/" + ("nested_subdir_" * 6) + "release_note & info (v2).txt"
+    long_rel = "SMO-Recomp/docs/" + ("nested_subdir_" * 6) + "release_note & info (v2).txt"
     good_files = {
-        "PokeV-Recomp/PokeV-Recomp.exe": b"new-exe-v0.2.0",
-        "PokeV-Recomp/PokeV-Recomp-updater.exe": b"new-upd-v0.2.0",
-        "PokeV-Recomp/SDL3.dll": b"new-sdl3-v0.2.0",
-        "PokeV-Recomp/za-default.ini": b"new-default-ini",
-        "PokeV-Recomp/recomplauncher.json": b'{"version":"0.2.0"}',
-        "PokeV-Recomp/gamelib-src/gamelib_entry.c": b"// new entry",
-        "PokeV-Recomp/zaimport/zaimport.exe": b"new-zaimport",
-        "PokeV-Recomp/zig/zig.exe": b"new-zig",
-        "PokeV-Recomp/lasgen/lasgen.exe": b"new-lasgen",
-        "PokeV-Recomp/zaprompts/zaprompts.exe": b"new-zaprompts",
-        "PokeV-Recomp/docs/Notas & Versão (João Café 日本語).txt": b"unicode entry ok",
+        "SMO-Recomp/SMO-Recomp.exe": b"new-exe-v0.2.0",
+        "SMO-Recomp/SMO-Recomp-updater.exe": b"new-upd-v0.2.0",
+        "SMO-Recomp/SDL3.dll": b"new-sdl3-v0.2.0",
+        "SMO-Recomp/smo-default.ini": b"new-default-ini",
+        "SMO-Recomp/recomplauncher.json": b'{"version":"0.2.0"}',
+        "SMO-Recomp/gamelib-src/gamelib_entry.c": b"// new entry",
+        "SMO-Recomp/zaimport/zaimport.exe": b"new-zaimport",
+        "SMO-Recomp/zig/zig.exe": b"new-zig",
+        "SMO-Recomp/lasgen/lasgen.exe": b"new-lasgen",
+        "SMO-Recomp/zaprompts/zaprompts.exe": b"new-zaprompts",
+        "SMO-Recomp/docs/Notas & Versão (João Café 日本語).txt": b"unicode entry ok",
         long_rel: b"long path & special chars ok",
     }
     with zipfile.ZipFile(good, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -793,13 +793,13 @@ def build_test_zips(tmp: Path) -> dict:
 
     dup = tmp / "dup.zip"
     with zipfile.ZipFile(dup, "w") as zf:
-        zf.writestr("PokeV-Recomp/Foo.dll", b"one")
-        zf.writestr("PokeV-Recomp/foo.dll", b"two")
+        zf.writestr("SMO-Recomp/Foo.dll", b"one")
+        zf.writestr("SMO-Recomp/foo.dll", b"two")
     zips["DUP"] = str(dup)
 
     sym = tmp / "sym.zip"
     with zipfile.ZipFile(sym, "w") as zf:
-        zi = zipfile.ZipInfo("PokeV-Recomp/link.dll")
+        zi = zipfile.ZipInfo("SMO-Recomp/link.dll")
         zi.create_system = 3  # Unix
         zi.external_attr = 0o120777 << 16  # S_IFLNK
         zf.writestr(zi, b"C:\\Windows\\System32\\calc.exe")
@@ -807,7 +807,7 @@ def build_test_zips(tmp: Path) -> dict:
 
     badcrc = tmp / "badcrc.zip"
     with zipfile.ZipFile(badcrc, "w", compression=zipfile.ZIP_STORED) as zf:
-        zf.writestr("PokeV-Recomp/PokeV-Recomp.exe", b"ABCD1234")
+        zf.writestr("SMO-Recomp/SMO-Recomp.exe", b"ABCD1234")
     raw = bytearray(badcrc.read_bytes())
     idx = raw.find(b"ABCD1234")
     assert idx != -1
@@ -817,14 +817,14 @@ def build_test_zips(tmp: Path) -> dict:
 
     userdata = tmp / "userdata.zip"
     with zipfile.ZipFile(userdata, "w") as zf:
-        zf.writestr("PokeV-Recomp/larecomp.ini", b"overwrite-attempt=1")
+        zf.writestr("SMO-Recomp/larecomp.ini", b"overwrite-attempt=1")
     zips["USERDATA"] = str(userdata)
 
     # ZIP64 EOCD offset near UINT64_MAX (overflow test)
     import struct
     z64ovf = tmp / "z64ovf.zip"
     with zipfile.ZipFile(z64ovf, "w") as zf:
-        zf.writestr("PokeV-Recomp/a.txt", b"hi")
+        zf.writestr("SMO-Recomp/a.txt", b"hi")
     zraw = bytearray(z64ovf.read_bytes())
     eocd_i = zraw.rfind(b"PK\x05\x06")
     assert eocd_i != -1
@@ -836,7 +836,7 @@ def build_test_zips(tmp: Path) -> dict:
     # Local File Header offset near UINT64_MAX via ZIP64 extra field
     lfhovf = tmp / "lfhovf.zip"
     with zipfile.ZipFile(lfhovf, "w") as zf:
-        zf.writestr("PokeV-Recomp/a.txt", b"hi")
+        zf.writestr("SMO-Recomp/a.txt", b"hi")
     lraw = bytearray(lfhovf.read_bytes())
     cd_i = lraw.rfind(b"PK\x01\x02")
     assert cd_i != -1
@@ -856,9 +856,9 @@ def build_test_zips(tmp: Path) -> dict:
     # Aggregate decompression limit (> 2 GiB across 3 entries of 800 MiB declared)
     bombagg = tmp / "bombagg.zip"
     with zipfile.ZipFile(bombagg, "w") as zf:
-        zf.writestr("PokeV-Recomp/a.bin", b"1")
-        zf.writestr("PokeV-Recomp/b.bin", b"2")
-        zf.writestr("PokeV-Recomp/c.bin", b"3")
+        zf.writestr("SMO-Recomp/a.bin", b"1")
+        zf.writestr("SMO-Recomp/b.bin", b"2")
+        zf.writestr("SMO-Recomp/c.bin", b"3")
     braw = bytearray(bombagg.read_bytes())
     pos = 0
     while True:
@@ -878,7 +878,7 @@ def test_windows_helper_e2e(cxx: str):
         return
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
-        helper_exe = t / "PokeV-Recomp-updater.exe"
+        helper_exe = t / "SMO-Recomp-updater.exe"
         subprocess.run([
             cxx, "-std=c++17", "-O2", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX",
             "-municode", "-static",
@@ -904,8 +904,8 @@ def test_windows_helper_e2e(cxx: str):
 
         inst = t / "Install With Spaces"
         staged = inst / ".update-staging" / "extracted"
-        bak = inst / ".PokeV-Recomp.update.bak"
-        lock = inst / ".PokeV-Recomp.update.lock"
+        bak = inst / ".SMO-Recomp.update.bak"
+        lock = inst / ".SMO-Recomp.update.lock"
         note = inst / "cache" / "_updated.txt"
         manifest = inst / ".update-staging" / "manifest.txt"
 
@@ -914,11 +914,11 @@ def test_windows_helper_e2e(cxx: str):
             for sub in ["gamelib-src", "zaimport", "zig", "lasgen", "zaprompts", "save", "mods", "extracted"]:
                 (inst / sub).mkdir(parents=True, exist_ok=True)
                 (staged / sub).mkdir(parents=True, exist_ok=True)
-            shutil.copy2(dummy_exe, inst / "PokeV-Recomp.exe")
+            shutil.copy2(dummy_exe, inst / "SMO-Recomp.exe")
             (inst / "SDL3.dll").write_bytes(b"old-sdl3")
             (inst / "obsolete.dll").write_bytes(b"old-obsolete")
-            (inst / ".PokeV-Recomp.app-manifest").write_text("PokeV-Recomp.exe\nSDL3.dll\nobsolete.dll\n", encoding="utf-8")
-            (inst / "za-default.ini").write_bytes(b"old-def")
+            (inst / ".SMO-Recomp.app-manifest").write_text("SMO-Recomp.exe\nSDL3.dll\nobsolete.dll\n", encoding="utf-8")
+            (inst / "smo-default.ini").write_bytes(b"old-def")
             (inst / "recomplauncher.json").write_bytes(b"{}")
             (inst / "gamelib-src" / "gamelib_entry.c").write_bytes(b"old")
             (inst / "zaimport" / "zaimport.exe").write_bytes(b"old")
@@ -931,9 +931,9 @@ def test_windows_helper_e2e(cxx: str):
             (inst / "extracted" / "romfs.bin").write_bytes(b"user-romfs")
             (inst / "unknown_user.txt").write_bytes(b"keep-me")
 
-            shutil.copy2(dummy_exe, staged / "PokeV-Recomp.exe")
+            shutil.copy2(dummy_exe, staged / "SMO-Recomp.exe")
             (staged / "SDL3.dll").write_bytes(b"new-sdl3")
-            (staged / "za-default.ini").write_bytes(b"new-def")
+            (staged / "smo-default.ini").write_bytes(b"new-def")
             (staged / "recomplauncher.json").write_bytes(b'{"v":"0.2.0"}')
             (staged / "gamelib-src" / "gamelib_entry.c").write_bytes(b"new")
             (staged / "zaimport" / "zaimport.exe").write_bytes(b"new")
@@ -942,7 +942,7 @@ def test_windows_helper_e2e(cxx: str):
             (staged / "zaprompts" / "zaprompts.exe").write_bytes(b"new")
             manifest.write_text(
                 "\n".join([
-                    "PokeV-Recomp.exe", "SDL3.dll", "za-default.ini", "recomplauncher.json",
+                    "SMO-Recomp.exe", "SDL3.dll", "smo-default.ini", "recomplauncher.json",
                     "gamelib-src/gamelib_entry.c", "zaimport/zaimport.exe", "zig/zig.exe",
                     "lasgen/lasgen.exe", "zaprompts/zaprompts.exe",
                 ]) + "\n",
@@ -985,7 +985,7 @@ def test_windows_helper_e2e(cxx: str):
         assert res.returncode == 7
         assert (inst / "SDL3.dll").read_bytes() == b"old-sdl3"
         assert (inst / "zig" / "zig.exe").read_bytes() == b"old"
-        assert (inst / ".PokeV-Recomp.update-error.txt").is_file()
+        assert (inst / ".SMO-Recomp.update-error.txt").is_file()
         assert (inst / "save" / "slot.bin").read_bytes() == b"user-save"
         assert not bak.exists()
         print("ok   windows helper validation failure rolls back cleanly")
@@ -1018,7 +1018,7 @@ def test_windows_helper_e2e(cxx: str):
                     str(bak), str(lock), str(note), "v0.2.0", "500", "0",
                 ], timeout=15)
                 assert res.returncode == 3
-                assert (inst / ".PokeV-Recomp.update-error.txt").is_file()
+                assert (inst / ".SMO-Recomp.update-error.txt").is_file()
                 assert not lock.exists()
             finally:
                 locked_f.seek(0)
@@ -1031,15 +1031,15 @@ def test_windows_helper_e2e(cxx: str):
             shutil.rmtree(target_dir, ignore_errors=True)
             for sub in ["gamelib-src", "zaimport", "zig", "lasgen", "zaprompts", "save", "mods", "extracted"]:
                 (target_dir / sub).mkdir(parents=True, exist_ok=True)
-            bdir = target_dir / ".PokeV-Recomp.update.bak"
+            bdir = target_dir / ".SMO-Recomp.update.bak"
             (bdir / "zig").mkdir(parents=True, exist_ok=True)
             # Partially updated install_dir (new SDL3.dll, missing zig.exe) + old files in .bak
-            shutil.copy2(dummy_exe, bdir / "PokeV-Recomp.exe")
+            shutil.copy2(dummy_exe, bdir / "SMO-Recomp.exe")
             (bdir / "SDL3.dll").write_bytes(b"old-sdl3-bak")
             (bdir / "zig" / "zig.exe").write_bytes(b"old-zig-bak")
-            shutil.copy2(dummy_exe, target_dir / "PokeV-Recomp.exe")
+            shutil.copy2(dummy_exe, target_dir / "SMO-Recomp.exe")
             (target_dir / "SDL3.dll").write_bytes(b"partial-new-sdl3")
-            (target_dir / "za-default.ini").write_bytes(b"old-def")
+            (target_dir / "smo-default.ini").write_bytes(b"old-def")
             (target_dir / "recomplauncher.json").write_bytes(b"{}")
             (target_dir / "gamelib-src" / "gamelib_entry.c").write_bytes(b"old")
             (target_dir / "zaimport" / "zaimport.exe").write_bytes(b"old")
@@ -1050,9 +1050,9 @@ def test_windows_helper_e2e(cxx: str):
             (target_dir / "mods" / "m.pak").write_bytes(b"user-mod")
             (target_dir / "extracted" / "romfs.bin").write_bytes(b"user-romfs")
             (target_dir / "unknown_user.txt").write_bytes(b"keep-me")
-            (target_dir / ".PokeV-Recomp.update-in-progress").write_bytes(b"v0.2.0")
-            (target_dir / ".PokeV-Recomp.update.lock").write_bytes(b"999999\n")
-            return bdir, target_dir / ".PokeV-Recomp.update.lock"
+            (target_dir / ".SMO-Recomp.update-in-progress").write_bytes(b"v0.2.0")
+            (target_dir / ".SMO-Recomp.update.lock").write_bytes(b"999999\n")
+            return bdir, target_dir / ".SMO-Recomp.update.lock"
 
         # 5a. Full --recover in Unicode + spaces path (independent of CWD)
         uni_inst = t / "João Café Área (Spaces)"
@@ -1074,9 +1074,9 @@ def test_windows_helper_e2e(cxx: str):
         assert (uni_inst / "mods" / "m.pak").read_bytes() == b"user-mod"
         assert (uni_inst / "extracted" / "romfs.bin").read_bytes() == b"user-romfs"
         assert (uni_inst / "unknown_user.txt").read_bytes() == b"keep-me"
-        assert (uni_inst / ".PokeV-Recomp.update-notice.txt").is_file()
+        assert (uni_inst / ".SMO-Recomp.update-notice.txt").is_file()
         # No relaunch loop: markers & backup are gone after recovery
-        assert not (uni_inst / ".PokeV-Recomp.update-in-progress").exists()
+        assert not (uni_inst / ".SMO-Recomp.update-in-progress").exists()
         assert not ubak.exists()
         assert not ulock.exists()
         print("ok   windows --recover e2e (unicode/spaces, restore, user data preserved, relaunch, no loop)")
@@ -1093,8 +1093,8 @@ def test_windows_helper_e2e(cxx: str):
                 ], timeout=15)
                 assert res.returncode == 3
                 assert ubak.is_dir()
-                assert (inst / ".PokeV-Recomp.update-in-progress").is_file()
-                assert (inst / ".PokeV-Recomp.update-error.txt").is_file()
+                assert (inst / ".SMO-Recomp.update-in-progress").is_file()
+                assert (inst / ".SMO-Recomp.update-error.txt").is_file()
                 assert not (inst / "relaunched.txt").exists()
             finally:
                 locked_f.seek(0)
@@ -1114,7 +1114,7 @@ def test_windows_helper_e2e(cxx: str):
         assert (inst / "relaunched.txt").is_file()
         assert (inst / "SDL3.dll").read_bytes() == b"old-sdl3-bak"
         assert not ubak.exists()
-        assert not (inst / ".PokeV-Recomp.update-in-progress").exists()
+        assert not (inst / ".SMO-Recomp.update-in-progress").exists()
         print("ok   windows --recover 2nd attempt after lock/interruption completes cleanly")
 
         # 5d. Missing/empty .bak fails cleanly without relaunch
@@ -1125,8 +1125,8 @@ def test_windows_helper_e2e(cxx: str):
             str(inst), str(ubak), str(ulock), "500", "1",
         ], timeout=10)
         assert res.returncode == 11
-        assert (inst / ".PokeV-Recomp.update-error.txt").is_file()
-        assert (inst / ".PokeV-Recomp.update-in-progress").is_file()
+        assert (inst / ".SMO-Recomp.update-error.txt").is_file()
+        assert (inst / ".SMO-Recomp.update-in-progress").is_file()
         assert not (inst / "relaunched.txt").exists()
         print("ok   windows --recover missing backup fails safely without relaunch")
 
@@ -1138,8 +1138,8 @@ def test_windows_helper_e2e(cxx: str):
             str(inst), str(ubak), str(ulock), "500", "1",
         ], timeout=10)
         assert res.returncode == 7
-        assert (inst / ".PokeV-Recomp.update-error.txt").is_file()
-        assert (inst / ".PokeV-Recomp.update-in-progress").is_file()
+        assert (inst / ".SMO-Recomp.update-error.txt").is_file()
+        assert (inst / ".SMO-Recomp.update-in-progress").is_file()
         assert not (inst / "relaunched.txt").exists()
         print("ok   windows --recover validation failure blocks relaunch and keeps markers")
 
@@ -1151,13 +1151,13 @@ def test_windows_helper_e2e(cxx: str):
         (inst / "new_sub").mkdir(parents=True, exist_ok=True)
         (inst / "new_sub" / "extra.dat").write_bytes(b"new-extra")
         (inst / "extra_tool.dll").write_bytes(b"old-extra-tool")
-        (inst / ".PokeV-Recomp.app-manifest").write_text(
-            "PokeV-Recomp.exe\nSDL3.dll\nzig/zig.exe\nextra_tool.dll\n", encoding="utf-8"
+        (inst / ".SMO-Recomp.app-manifest").write_text(
+            "SMO-Recomp.exe\nSDL3.dll\nzig/zig.exe\nextra_tool.dll\n", encoding="utf-8"
         )
         stg_dir = inst / ".update-staging"
         stg_dir.mkdir(parents=True, exist_ok=True)
         (stg_dir / "manifest.txt").write_text(
-            "PokeV-Recomp.exe\nSDL3.dll\nzig/zig.exe\nnew_feature.dll\nnew_sub/extra.dat\n",
+            "SMO-Recomp.exe\nSDL3.dll\nzig/zig.exe\nnew_feature.dll\nnew_sub/extra.dat\n",
             encoding="utf-8",
         )
         res = subprocess.run([
@@ -1188,7 +1188,7 @@ def test_windows_helper_e2e(cxx: str):
         stg_dir = inst / ".update-staging"
         stg_dir.mkdir(parents=True, exist_ok=True)
         (stg_dir / "manifest.txt").write_text(
-            "PokeV-Recomp.exe\nSDL3.dll\nzig/zig.exe\nnew_feature.dll\n",
+            "SMO-Recomp.exe\nSDL3.dll\nzig/zig.exe\nnew_feature.dll\n",
             encoding="utf-8",
         )
         with open(inst / "new_feature.dll", "r+b") as locked_new:
@@ -1201,7 +1201,7 @@ def test_windows_helper_e2e(cxx: str):
                 ], timeout=15)
                 assert res.returncode == 3
                 assert ubak.is_dir()
-                assert (inst / ".PokeV-Recomp.update-in-progress").is_file()
+                assert (inst / ".SMO-Recomp.update-in-progress").is_file()
                 assert (stg_dir / "manifest.txt").is_file()
                 assert not (inst / "relaunched.txt").exists()
             finally:
@@ -1219,7 +1219,7 @@ def test_windows_helper_e2e(cxx: str):
         assert (inst / "relaunched.txt").is_file()
         assert not (inst / "new_feature.dll").exists()
         assert not ubak.exists()
-        assert not (inst / ".PokeV-Recomp.update-in-progress").exists()
+        assert not (inst / ".SMO-Recomp.update-in-progress").exists()
         print("ok   windows --recover locked new_feature.dll preserves backup & markers, 2nd attempt succeeds")
 
         # 5h. Malicious staged manifest (traversal / absolute / user-data) is rejected without deleting anything
@@ -1227,14 +1227,14 @@ def test_windows_helper_e2e(cxx: str):
             ubak, ulock = setup_interrupted_bak(inst)
             stg_dir = inst / ".update-staging"
             stg_dir.mkdir(parents=True, exist_ok=True)
-            (stg_dir / "manifest.txt").write_text(f"PokeV-Recomp.exe\n{bad_entry}\n", encoding="utf-8")
+            (stg_dir / "manifest.txt").write_text(f"SMO-Recomp.exe\n{bad_entry}\n", encoding="utf-8")
             res = subprocess.run([
                 str(helper_exe), "--recover", "0", "0",
                 str(inst), str(ubak), str(ulock), "500", "1",
             ], timeout=10)
             assert res.returncode == 12
             assert ubak.is_dir()
-            assert (inst / ".PokeV-Recomp.update-in-progress").is_file()
+            assert (inst / ".SMO-Recomp.update-in-progress").is_file()
             assert (inst / "save" / "slot.bin").read_bytes() == b"user-save"
             assert (inst / "larecomp.ini").read_bytes() == b"user-ini=1\n"
             assert not (inst / "relaunched.txt").exists()
@@ -1242,8 +1242,8 @@ def test_windows_helper_e2e(cxx: str):
 
         # 5i. Full previous manifest validation catches missing non-critical file from old_manifest
         ubak, ulock = setup_interrupted_bak(inst)
-        (inst / ".PokeV-Recomp.app-manifest").write_text(
-            "PokeV-Recomp.exe\nSDL3.dll\nzig/zig.exe\nmissing_old_helper.dll\n",
+        (inst / ".SMO-Recomp.app-manifest").write_text(
+            "SMO-Recomp.exe\nSDL3.dll\nzig/zig.exe\nmissing_old_helper.dll\n",
             encoding="utf-8",
         )
         res = subprocess.run([
@@ -1251,7 +1251,7 @@ def test_windows_helper_e2e(cxx: str):
             str(inst), str(ubak), str(ulock), "500", "1",
         ], timeout=10)
         assert res.returncode == 7
-        assert (inst / ".PokeV-Recomp.update-in-progress").is_file()
+        assert (inst / ".SMO-Recomp.update-in-progress").is_file()
         assert not (inst / "relaunched.txt").exists()
         print("ok   windows --recover validates full old_manifest and rejects incomplete restore")
 
@@ -1261,7 +1261,7 @@ def test_windows_helper_e2e(cxx: str):
         # Make backup_dir\SDL3.dll read-only/locked or lock inst\SDL3.dll after move? Lock backup not easy before move,
         # instead make install_dir\SDL3.dll impossible to delete/overwrite during rollback by placing a directory at dst?
         # Even simpler: verify wmain rejects malicious manifest (code 2) & preserves progress_marker if rollback fails.
-        (manifest).write_text("PokeV-Recomp.exe\n../evil.dll\n", encoding="utf-8")
+        (manifest).write_text("SMO-Recomp.exe\n../evil.dll\n", encoding="utf-8")
         res = subprocess.run([
             str(helper_exe), "0", "0", str(inst), str(staged), str(manifest),
             str(bak), str(lock), str(note), "v0.2.0", "500", "0",
@@ -1280,7 +1280,7 @@ def test_windows_helper_e2e(cxx: str):
         stg_n = nonlatin_inst / ".update-staging"
         stg_n.mkdir(parents=True, exist_ok=True)
         (stg_n / "manifest.txt").write_text(
-            "PokeV-Recomp.exe\nSDL3.dll\nzig/zig.exe\nnovo_日本語.dll\n",
+            "SMO-Recomp.exe\nSDL3.dll\nzig/zig.exe\nnovo_日本語.dll\n",
             encoding="utf-8",
         )
         res = subprocess.run([

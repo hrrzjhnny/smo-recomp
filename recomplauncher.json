@@ -136,11 +136,13 @@
         "show_fps": "0",
         "aniso16": "1",
         "dynamic_res": "off",
+        "tex_hd": "0",
+        "shadow_resolution": "1",
+        "shadow_sharpness": "1",
         "upscaler": "bilinear",
         "antialias": "off",
         "resolution": "1x",
         "video_recommended": "auto",
-        "prompts": "auto",
         "language": "auto",
         "bind_pad_a": "south",
         "bind_pad_b": "east",
@@ -515,53 +517,6 @@
       ],
       "defaults": {
         "language": "auto"
-      }
-    },
-    {
-      "id": "prompts",
-      "label": "Button Prompts",
-      "group": "Game",
-      "help": "Which controller or keyboard icons are shown in-game.",
-      "choices": [
-        {
-          "label": "Auto",
-          "set": {
-            "prompts": "auto"
-          }
-        },
-        {
-          "label": "Nintendo",
-          "set": {
-            "prompts": "nintendo"
-          }
-        },
-        {
-          "label": "Xbox",
-          "set": {
-            "prompts": "xbox"
-          }
-        },
-        {
-          "label": "PlayStation",
-          "set": {
-            "prompts": "playstation"
-          }
-        },
-        {
-          "label": "Keyboard",
-          "set": {
-            "prompts": "keyboard"
-          }
-        },
-        {
-          "label": "Steam Deck",
-          "set": {
-            "prompts": "steamdeck"
-          }
-        }
-      ],
-      "defaults": {
-        "prompts": "auto"
       }
     }
   ],

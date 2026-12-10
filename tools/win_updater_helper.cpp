@@ -313,7 +313,7 @@ static bool collect_relative_files(const std::wstring &base_dir, const std::wstr
 static bool validate_critical_install_files(const std::wstring &install_dir, std::string &out_missing) {
     static const wchar_t *const k_critical[] = {
         L"SMO-Recomp.exe",
-        L"za-default.ini",
+        L"smo-default.ini",
         L"recomplauncher.json",
         L"gamelib-src\\gamelib_entry.c",
         L"zaimport\\zaimport.exe",

@@ -514,7 +514,7 @@ static void tab_display(bool in_game) {
                 g_settings.opmode = hh;
         }
     }
-    {   // HD texture pack (textures/hd: runtime/nvn/vulkan/textures.c hd_switch, tools/za/hd_pack.py): switches at once
+    {   // HD texture pack (textures/hd: runtime/nvn/vulkan/textures.c hd_switch, tools/dev/upscale_textures.py): switches at once
         int tx = g_settings.tex_hd ? 1 : 0;
         const char *tex[] = {TR("Original", "Originais"), "HD"};
         if (opt_choice(TR("Textures", "Texturas"), &tx, tex, 2, 1,

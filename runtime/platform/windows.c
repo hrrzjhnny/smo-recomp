@@ -564,7 +564,7 @@ void plat_fatal_notice(void) {
 
 // (profiling) LARECOMP_SAMPLE=<delay s>,<duration s>: after the delay, a thread samples the instruction pointer of
 // every other thread of the process each ~1 ms (suspend, read the context, resume) for the duration, then writes
-// build/samples.txt: "<thread id> <rip> <count>" lines (map the addresses with tools/za/samples.py and nm).
+// build/samples.txt: "<thread id> <rip> <count>" lines (map the addresses with tools/dev/samples.py and nm).
 // LARECOMP_SAMPLE_CALLER=<lo hex>,<hi hex>: samples inside that range (a leaf function such as memcmp) also count the
 // return address on top of the stack, under thread id | 0x80000000 - who calls it.
 #include <tlhelp32.h>
@@ -581,7 +581,7 @@ static void samp_add(uint64_t rip, uint32_t tid) {
 // LARECOMP_SAMPLE_EXEC=1 (with LARECOMP_SAMPLE): only the thread running the game's command lists (plat_sample_focus,
 // from runtime/nvn/vulkan/exec.c), ~1 kHz, each sample its whole call stack (RtlVirtualUnwind) -> build/stacks.txt:
 // "M <base> <size> <module path>" lines, then one "S <rip> <caller> <caller's caller> ..." line per sample
-// (tools/za/stacks.py: self and inclusive time per function). LARECOMP_SAMPLE_EXEC=all: every thread instead, a stack
+// (tools/dev/stacks.py: self and inclusive time per function). LARECOMP_SAMPLE_EXEC=all: every thread instead, a stack
 // only when it runs (not waiting inside ntdll / KernelBase / win32u) - who does the work while the game is held up.
 static volatile DWORD g_focus_tid;
 void plat_sample_focus(void) { if (!g_focus_tid) g_focus_tid = GetCurrentThreadId(); }

@@ -9,7 +9,6 @@ root = Path(__file__).resolve().parents[1]
 exec_src = (root / 'runtime/nvn/vulkan/exec.c').read_text()
 tex_src = (root / 'runtime/nvn/vulkan/textures.c').read_text()
 vk_h_src = (root / 'runtime/nvn/vulkan/vk.h').read_text()
-ws_src = (root / 'runtime/hle/widescreen.c').read_text()
 
 vp_start = exec_src.index('// A draw into a reshaped pass centred to `src_aspect`')
 vp_end = exec_src.index('// A draw into a reshaped (wider / taller than 16:9) pass at the uniform scale')

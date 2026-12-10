@@ -344,12 +344,12 @@ void rt_paths_init(void) {
     fprintf(stderr, "[paths] data: %s\n", g_root);
     if (!g_dev && !(env && *env)) finish_moves(g_root, NULL);
     // Pokémon Z-A's release settings (the upscaler, the anti-aliasing, video_recommended = auto...): the app ships them
-    // as za-default.ini (tools/za/dist.sh, dist-linux.sh) and a first run copies them into the data folder as the
+    // as smo-default.ini (tools/dev/dist.sh, dist-linux.sh) and a first run copies them into the data folder as the
     // player's larecomp.ini. The release zip no longer holds a larecomp.ini, so unzipping a new version over an install
     // keeps the player's settings (Windows: the zip used to replace them). Not with LARECOMP_SETTINGS (test runs); a
-    // source checkout has no za-default.ini next to its executable, so nothing is copied there.
+    // source checkout has no smo-default.ini next to its executable, so nothing is copied there.
     char def[1100];
-    if (!getenv("LARECOMP_SETTINGS") && !exists("larecomp.ini") && rt_resource("za-default.ini", NULL, def, sizeof def)) {
+    if (!getenv("LARECOMP_SETTINGS") && !exists("larecomp.ini") && rt_resource("smo-default.ini", NULL, def, sizeof def)) {
         FILE *in = fopen(def, "rb"), *out = in ? fopen("larecomp.ini", "wb") : NULL;
         char buf[4096];
         size_t k;
