@@ -5194,53 +5194,11 @@ static uint32_t gmem_chunk_shift(void) {
     return (uint32_t)gc_shift_decided;
 }
 static void gmem_chunk_decide(void) {
-    int shift;
-    // Pokémon Z-A has no heap: its window (gwin: physical memory) is imported as one buffer, as before the chunks -
-    // they are laid over HEAP_BASE / HEAP_MAX (data root's extracted/: asked here, the boot may come after this)
-    extern bool game_files_are_la(const char *game_dir);
-    if (!game_files_are_la("extracted")) {
-        gc_lazy = maxwell_gmem_lazy = maxwell_gmem_fs_miss = false;
-        gc_shift = 0, gc_n = 0, gc_shift_decided = 0;
-        LOG("[vk] guest memory: one import of the game's window (no heap chunks)\n");
-        return;
-    }
-    const char *e = getenv("LARECOMP_VK_GMEM_CHUNK_MB");
-    uint64_t lim = g_vk.props.limits.maxStorageBufferRange;
-    gc_lazy = gmem_lazy();
-    shift = 0;
-    if (e) { uint64_t b = strtoull(e, NULL, 10) << 20; if (b) shift = 63 - __builtin_clzll(b); }
-    else if (gc_lazy) shift = 24;
-    else if (HEAP_MAX > lim && lim) shift = 63 - __builtin_clzll(lim);
-    if (shift > 30) shift = 30;  // (1 GB at most: NVIDIA computes a block's length in signed 32 bits, a 2 GB range reads as negative)
-    // The table holds GC_MAX chunks at most, and a stage's storage buffers (the windows, gfast, binding 17) its limit
-    // (Intel: 200): a chunk size that doesn't fit grows until it does (4 MB asked for -> 16 MB). One buffer only where
-    // one buffer is within maxStorageBufferRange.
-    int asked = shift, n = 0;
-    uint32_t per_stage = g_vk.props.limits.maxPerStageDescriptorStorageBuffers, per_set = g_vk.props.limits.maxDescriptorSetStorageBuffers;
-    if (shift && gc_lazy && !g_vk.ssbo_chunks) {
-        LOG("[vk] guest heap chunks: not possible here (no stores from fragment / vertex shaders): one buffer\n");
-        shift = 0;
-    }
-    while (shift) {
-        n = (int)((HEAP_MAX + (1ull << shift) - 1) >> shift);
-        bool fits = n <= GC_MAX && (gc_lazy || ((uint32_t)n + 8 <= per_stage && (uint32_t)n + 1 <= per_set));
-        if (fits) break;
-        if ((1ull << shift) >= HEAP_MAX) { shift = 0; break; }  // (not even one chunk fits: one buffer)
-        shift++;
-    }
-    if (shift != asked && asked)
-        LOG("[vk] guest heap chunks of %llu MB don't fit here (%d chunks at most, %u storage buffers a stage, %u a set): %s\n",
-            (unsigned long long)(1ull << asked) >> 20, GC_MAX, per_stage, per_set, shift ? "larger chunks" : "one buffer");
-    if (!shift && HEAP_MAX > lim && lim) LOG("[vk] warning: one storage buffer over the heap exceeds this GPU's %llu MB range\n", (unsigned long long)lim >> 20);
-    if (!shift) gc_lazy = false;
-    gc_shift = (uint32_t)shift;
-    gc_n = shift ? n : 0;
-    maxwell_gmem_lazy = gc_lazy;
-    maxwell_gmem_fs_miss = gc_lazy && getenv("LARECOMP_VK_GMEM_FS_MISS") && atoi(getenv("LARECOMP_VK_GMEM_FS_MISS")) != 0;
-    if (maxwell_gmem_fs_miss) LOG("[vk] lazy chunks: every fragment shader counts misses, no early tests (LARECOMP_VK_GMEM_FS_MISS)\n");
-    if (shift) LOG("[vk] guest heap bound to shaders in %llu MB %s (storage buffers up to %llu MB here)\n",
-                   (unsigned long long)(1ull << shift) >> 20, gc_lazy ? "chunks, imported as the game binds them" : "windows", (unsigned long long)lim >> 20);
-    gc_shift_decided = shift;
+    // The game's window (gwin: physical memory) is imported as one buffer. (Link's Awakening's heap was laid out in
+    // chunks over HEAP_BASE / HEAP_MAX; Odyssey has no such heap)
+    gc_lazy = maxwell_gmem_lazy = maxwell_gmem_fs_miss = false;
+    gc_shift = 0, gc_n = 0, gc_shift_decided = 0;
+    LOG("[vk] guest memory: one import of the game's window (no heap chunks)\n");
 }
 
 // The heap mapped so far, as the imports see it (SetHeapSize; pages beyond it don't exist yet).
@@ -7145,8 +7103,7 @@ static _Atomic int prep_pipe_dups;  // records whose pipeline another record alr
 // (Pokémon Z-A: only once the game has set up its physical memory window - the translations bake its base and size
 // in, and before that it's Link's Awakening's heap: the start screen's preparation would have made every program with
 // the wrong one. Z-A's runs at its start instead, shader_prep.c shader_prep_boot)
-bool game_files_are_la(const char *game_dir);  // (runtime/game_addresses.c)
-bool renderer_prepare_begin(void) { return g_vk.dev != VK_NULL_HANDLE && (gwin()->phys || game_files_are_la("extracted")); }
+bool renderer_prepare_begin(void) { return g_vk.dev != VK_NULL_HANDLE && gwin()->phys; }
 int renderer_prepare_pending(void) { return prep_pending; }
 static void gpl_probe(void);
 static void gpl_probe_note(Pipe *pp);

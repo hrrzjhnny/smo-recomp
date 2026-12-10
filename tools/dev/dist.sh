@@ -66,19 +66,6 @@ fi
 USERPROFILE="$(cygpath -w ~)" build/gen-venv/Scripts/python.exe -m PyInstaller --noconfirm --clean --log-level WARN \
     --distpath build/helper --workpath build/pyinstaller tools/lasgen.spec
 build/gen-venv/Scripts/python.exe tools/pe_no_cfg.py build/helper/lasgen/lasgen.exe
-# 2b. the button icons + opt-in battle layout preparer (zaprompts + ooz; all resources come from the player's game)
-mkdir -p build/ooz
-(cd third_party/ooz && g++ -O2 -shared -static -include sys/stat.h -Dmain=ooz_main kraken.cpp bitknit.cpp lzna.cpp \
-    ooz_lib.cpp -o ../../build/ooz/ooz.dll -Wl,-u,__mingw_fe_dfl_env)  # (-u: newer MinGW libmingwex needs CRT_fp10 from libmingw32)
-if [ ! -f build/prompts-venv/.ok2 ]; then  # (.ok2: texture2ddecoder, the team icons' BC7)
-    $PY_CMD -m venv build/prompts-venv
-    build/prompts-venv/Scripts/python.exe -m pip install -q pillow==13.0.0 numpy==2.5.4 fonttools==4.67.0 cffsubr==0.4.0 texture2ddecoder==1.0.6 \
-        pyinstaller==6.22.3
-    touch build/prompts-venv/.ok2
-fi
-USERPROFILE="$(cygpath -w ~)" build/prompts-venv/Scripts/python.exe -m PyInstaller --noconfirm --clean --log-level WARN \
-    --distpath build/helper --workpath build/pyinstaller-prompts tools/zaprompts.spec
-build/helper/zaprompts/zaprompts.exe --xbox-attack-layout-version  # refuse a ZIP with an older/incomplete helper
 # 3. the LGPL FFmpeg, the exe (release: no console, log in lasrecomp.log) and zig with its runtime built ahead of time
 SRC_FF=build/deps-win/src/ffmpeg-9.0.2.tar.xz
 if [ ! -f build/deps-win/lib/libavcodec.dll.a ] && [ ! -f "$SRC_FF" ]; then
@@ -108,9 +95,6 @@ cp $B/SMO-Recomp.exe $B/SMO-Recomp.dll.a "$D/"
 cp $B/SMO-Recomp-updater.exe "$D/"
 cp $B/SMO-Recomp.dll.a "$D/lasrecomp.dll.a" 2>/dev/null || true
 cp -R build/helper/lasgen "$D/"
-cp -R build/helper/zaprompts "$D/"
-cp third_party/ooz/COPYING "$D/zaprompts/COPYING-GPLv3.txt"
-cp third_party/ooz/README.ZARecomp.md "$D/zaprompts/README-ooz.md"
 cp -R build/zig-slim "$D/zig"
 cp build/zaimport/zaimport.exe "$D/zaimport/"
 cp runtime/cpu.h runtime/simd.h runtime/simd_fp.h runtime/gamelib.h tools/gamelib_entry.c runtime/hle/hle_symbols.txt \

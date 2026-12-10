@@ -192,7 +192,6 @@ jobs:
                   "SMO-Recomp/zig/zig.exe",
                   "SMO-Recomp/smo-default.ini",
                   "SMO-Recomp/lasgen/lasgen.exe",
-                  "SMO-Recomp/zaprompts/zaprompts.exe",
                   "SMO-Recomp/gamelib-src/gamelib_entry.c",
               ]
               for req in required:

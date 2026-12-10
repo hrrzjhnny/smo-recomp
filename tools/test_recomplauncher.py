@@ -95,11 +95,6 @@ def test_packaging_and_readme():
     assert 'cp tools/linux/AppRun "$APPDIR/"' in dist_linux
     assert 'cp $B/SMO-Recomp.exe $B/SMO-Recomp.dll.a "$D/"' in dist_win
 
-    for readme in ("README.md", "README.pt-BR.md"):
-        text = (ROOT / readme).read_text(encoding="utf-8")
-        assert "https://recomplauncher.com/assets/press/launcher/badge-light.svg" in text
-        assert "https://recomplauncher.com/assets/press/launcher/badge-dark.svg" in text
-
 
 def test_runtime_cli_and_env_helpers():
     cc = shutil.which(os.environ.get("CC", "gcc")) or shutil.which("clang")

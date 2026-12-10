@@ -5,7 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "game_addresses.h"
 #include "gamelib.h"
 #include "paths.h"
 #include "game_identity.h"
@@ -207,7 +206,6 @@ static void boot(const char *root) {
     }
 #endif
     char why[512];
-    if (!game_version_select(root, why, sizeof why)) FATAL("%s\n", why);  // (the address table: game_addresses.h)
     {
         extern void fs_set_save_root(const char *dir);
         extern void fs_set_game_slot(const char *slot);

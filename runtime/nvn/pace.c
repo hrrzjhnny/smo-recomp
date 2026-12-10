@@ -6,7 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../game_addresses.h"
 #include "../rt.h"
 #include "pace.h"
 #include "slowframe.h"
@@ -74,28 +73,11 @@ extern __thread uint64_t g_blocked_ns;  // kernel.c: this thread's time blocked 
 static bool pace_slow;
 static uint64_t stat_pace_over;
 
-// Holds the game in its 30 fps mode (see above): the least number of extra vsyncs its frame controller may choose
-// (game manager +0x4e2, normally 0) is 1 while slow, the game's own value again after. Re-asserted every frame while held.
-// Returns whether the game is held (not when it allows no 30 fps mode itself: its most, +0x4e3, is 0).
-#define FW_MIN_EXTRA_VSYNCS 0x4e2  // (+0x4e3: the most, 1 - its 30 fps mode; +0x4e0 / +0x4e1: the current choice)
+// The 30 fps hold (see above) wrote Link's Awakening's game manager; Odyssey has no hold yet (pace_frame keeps it off),
+// so nothing is ever held.
 static bool hold_30(bool on) {
-    static bool held;
-    static uint8_t saved;
-#ifdef PACE_TEST  // (tools/test_pace.c: a simulated game manager)
-    extern uint64_t pace_test_game_mgr;
-    uint64_t fw = pace_test_game_mgr;
-#else
-    uint64_t fw = *(volatile uint64_t *)(uintptr_t)GA(GAME_MGR);
-#endif
-    if (!fw) return held = false;  // (between boots / before the game set up)
-    volatile uint8_t *min = (volatile uint8_t *)(uintptr_t)(fw + FW_MIN_EXTRA_VSYNCS), *max = min + 1;
-    if (on && *max >= 1) {
-        if (!held) saved = *min, held = true;
-        *min = 1;
-    } else if (held) {
-        *min = saved, held = false;
-    }
-    return held;
+    (void)on;
+    return false;
 }
 
 // The held 30 fps mode's present interval (see above): called last in each frame's pace_frame, after its present. The

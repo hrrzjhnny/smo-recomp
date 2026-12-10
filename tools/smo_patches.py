@@ -1,5 +1,4 @@
-"""Super Mario Odyssey's builds (tools/gen.py) and the generator's patches for them (Link's Awakening's, inherited
-from LAS Recomp: tools/patches.py)."""
+"""Super Mario Odyssey's builds (tools/gen.py) and the generator's patches for them."""
 import struct
 
 # main's build ID (first 16 hex digits) -> version

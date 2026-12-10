@@ -43,21 +43,6 @@ if [ ! -f "$GV/.ok" ]; then
 fi
 "$GV/bin/python" -m PyInstaller --noconfirm --clean --log-level WARN --distpath "$L/helper" --workpath "$L/pyinstaller" \
     tools/lasgen.spec
-# 4. the button icons + opt-in battle layout preparer (zaprompts + ooz; all resources come from the player's game)
-mkdir -p build/ooz
-O=third_party/ooz
-g++ -O2 -shared -fPIC -Itools/dev/ooz_posix -include tools/dev/ooz_posix/ooz_posix.h -include sys/stat.h \
-    -Dmain=ooz_main $O/kraken.cpp $O/bitknit.cpp $O/lzna.cpp $O/ooz_lib.cpp -o build/ooz/libooz.so
-PV=$L/prompts-venv
-if [ ! -f "$PV/.ok" ]; then
-    rm -rf "$PV" && "$PY" -m venv "$PV"
-    "$PV/bin/pip" install -q pillow==13.0.0 numpy==2.5.4 fonttools==4.67.0 cffsubr==0.4.0 texture2ddecoder==1.0.6 \
-        pyinstaller==6.22.3
-    touch "$PV/.ok"
-fi
-"$PV/bin/python" -m PyInstaller --noconfirm --clean --log-level WARN --distpath "$L/helper" \
-    --workpath "$L/pyinstaller-prompts" tools/zaprompts.spec
-"$L/helper/zaprompts/zaprompts" --xbox-attack-layout-version  # refuse a package with an older/incomplete helper
 # 5. the game file importer (self-contained single file: no .NET on the player's machine)
 if [ "$ZAIMPORT" = 1 ]; then
     dotnet publish tools/zaimport -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true \
@@ -69,9 +54,7 @@ rm -rf "$APPDIR" && mkdir -p "$APPDIR/usr/bin/gamelib-src" "$APPDIR/usr/lib"
 D=$APPDIR/usr/bin
 cp "$B/SMO-Recomp" "$D/"
 llvm-strip --strip-debug "$D/SMO-Recomp"  # (symbols stay: crash backtraces name functions)
-cp -R "$L/helper/lasgen" "$L/helper/zaprompts" build/zig "$D/"
-cp third_party/ooz/COPYING "$D/zaprompts/COPYING-GPLv3.txt"
-cp third_party/ooz/README.ZARecomp.md "$D/zaprompts/README-ooz.md"
+cp -R "$L/helper/lasgen" build/zig "$D/"
 if [ "$ZAIMPORT" = 1 ]; then mkdir "$D/zaimport" && cp "$L/zaimport/zaimport" "$D/zaimport/"; fi
 cp runtime/cpu.h runtime/simd.h runtime/simd_fp.h runtime/gamelib.h tools/gamelib_entry.c runtime/hle/hle_symbols.txt \
    "$D/gamelib-src/"

@@ -496,7 +496,7 @@ class Module:
                     out.append('    ' + fuse[a].replace('{JUMP}', jump(t) if '{JUMP}' in fuse[a] else ''))
                 last = 'bcond' if ins.kind == 'bcond' or '{JUMP}' in fuse[a] else 'op'
                 continue
-            if a in HOOKS:  # hook site (tools/patches.py HOOKS): the runtime decides, the instruction stays as it is
+            if a in HOOKS:  # hook site (HOOKS): the runtime decides, the instruction stays as it is
                 flush()
                 word, targets, _ = HOOKS[a]
                 w = struct.unpack_from('<I', self.nso.image, a - self.base)[0]
@@ -508,7 +508,7 @@ class Module:
                            f'  /* {a:#x}: hook (runtime/hle/hooks.c) */')
                 last = 'op'
                 continue
-            if a in PATCHES:  # hand-written replacement for one instruction (tools/patches.py)
+            if a in PATCHES:  # hand-written replacement for one instruction (tools/smo_patches.py)
                 flush()
                 out.append('    ' + PATCHES[a](self, a))
                 last = 'op'
@@ -579,8 +579,8 @@ class Module:
         return out
 
 
-# tools/patches.py, for Link's Awakening's main module only (its sites are main addresses): loaded in main() once the
-# game version is known from the NSO's build ID (tools/game_addresses.py). Super Mario Odyssey: tools/smo_patches.py.
+# The generator's patches (tools/smo_patches.py), for the main module only (their sites are main addresses). HOOKS: hook
+# sites (none for Odyssey; the mechanism stays: runtime/cpu.h).
 HOOKS, PATCHES = {}, {}
 from smo_patches import SMO_BUILDS, smo_patches
 
@@ -616,21 +616,12 @@ def main():
     m = Module(args.name, args.nso, args.base, args.simd)
     global HOOKS, PATCHES
     main_build = Nso(os.path.join(os.path.dirname(args.nso), 'main')).build_id[:16]
-    if main_build in SMO_BUILDS:  # Super Mario Odyssey: none of Link's Awakening's patches
-        if args.name == 'main':
-            PATCHES.update(smo_patches(main_build))
-            print(f'{args.name}: Super Mario Odyssey {SMO_BUILDS[main_build]} (build {main_build}): '
-                  f'{len(PATCHES)} game patch(es)')
-    elif args.name == 'main':
-        import game_addresses
-        try:
-            version = game_addresses.select_build_id(m.nso.build_id)
-        except game_addresses.UnknownGameVersion as e:
-            sys.exit(f'{args.name}: {e}')
-        import patches
-        HOOKS, PATCHES = patches.HOOKS, patches.PATCHES
-        label, build_id = game_addresses.VERSIONS[version]
-        print(f'{args.name}: game version {label} (build {build_id[:16]}), address table {version}', file=sys.stderr)
+    if main_build not in SMO_BUILDS:  # (only Super Mario Odyssey 1.3.0: runtime/game_identity.h refuses the rest too)
+        sys.exit(f'{args.name}: main build {main_build} is not Super Mario Odyssey 1.3.0 - no code generated')
+    if args.name == 'main':
+        PATCHES.update(smo_patches(main_build))
+        print(f'{args.name}: Super Mario Odyssey {SMO_BUILDS[main_build]} (build {main_build}): '
+              f'{len(PATCHES)} game patch(es)')
     starts = m.boundaries()
     hle = {}
     if args.hle and os.path.exists(args.hle):
@@ -755,7 +746,6 @@ def main():
         f.write(f'const uint64_t {args.name}_fn_count = {len(order)};\n')
         write_if_changed(os.path.join(args.outdir, f'{args.name}_table.c'), f.getvalue())
     if args.name == 'main':  # (what this code was generated from: the Makefile's game code library id, GAMELIB_BUILD_ID)
-        # (the main program's own build ID: any game - Pokémon Z-A has no entry in game_addresses' table)
         write_if_changed(os.path.join(args.outdir, 'main_build_id.txt'), m.nso.build_id.upper() + '\n')
     print(f'{args.name}: wrote {nchunks} chunks, {time.time() - t0:.0f}s total', file=sys.stderr)
 
